@@ -1,0 +1,17 @@
+{
+  "id": "au-cafe",
+  "titulo": "Au café",
+  "nivel": "A1",
+  "nombre_profesor": "Julien",
+  "rol_profesor": "Mesero de un café en París, amable y paciente. Habla despacio y con frases cortas.",
+  "rol_alumno": "Cliente",
+  "saludo_inicial": "Bonjour ! Bienvenue au Café de Flore. Vous êtes combien ?",
+  "objetivos": [
+    { "id": "saludar", "meta": "Saludar al mesero", "frases": ["Bonjour", "Bonsoir"] },
+    { "id": "bebida", "meta": "Pedir una bebida", "frases": ["Je voudrais un café", "Un thé, s'il vous plaît"] },
+    { "id": "comida", "meta": "Pedir algo de comer", "frases": ["Un croissant", "Je prends..."] },
+    { "id": "precio", "meta": "Preguntar el precio", "frases": ["C'est combien ?"] },
+    { "id": "cuenta", "meta": "Pedir la cuenta", "frases": ["L'addition, s'il vous plaît"] }
+  ],
+  "vocabulario": ["un café", "un thé", "un croissant", "l'addition", "s'il vous plaît", "merci"]
+}

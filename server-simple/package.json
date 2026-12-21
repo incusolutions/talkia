@@ -1,0 +1,14 @@
+{
+  "name": "server-simple",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@talkia/shared": "*",
+    "openai": "^7.77.0"
+  }
+}

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1c201f" />
+    <title>talkia: practica francés conversando</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <!-- data-fase: sala (antes de llamar) | llamada | final -->
+    <main id="app" data-fase="sala">
+      <section class="escenario" aria-label="Llamada">
+        <div id="pantalla" class="pantalla">
+          <p class="placa">
+            <strong id="nombre-profesor"></strong>
+            <span id="papel-profesor"></span>
+          </p>
+          <p id="reloj" class="reloj" hidden></p>
+          <p id="estado" class="estado" role="status"></p>
+
+          <div id="avatar" class="avatar" aria-hidden="true"><span id="inicial"></span></div>
+
+          <div id="subtitulos" class="subtitulos" aria-live="polite" hidden>
+            <p id="sub-alumno" class="sub-alumno" lang="fr" hidden></p>
+            <div class="sub-profesor">
+              <p id="sub-texto" lang="fr"></p>
+              <button id="oir" class="oir" type="button" title="Oír de nuevo" aria-label="Oír de nuevo" hidden>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="yo" class="yo" hidden>
+            <span class="yo-nombre">Tú</span>
+            <svg id="yo-mudo" class="yo-mudo" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="Micrófono apagado"><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3M5.5 11.5a6.5 6.5 0 0 0 11 4.7M18.5 11.5a6.5 6.5 0 0 1-.4 2.2M12 18v3M3 3l18 18"/></svg>
+          </div>
+        </div>
+
+        <!-- Antes de llamar: elegir micrófono y altavoz -->
+        <div id="dispositivos" class="dispositivos">
+          <label class="selector">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+            <span class="oculto">Micrófono</span>
+            <select id="microfonos"></select>
+          </label>
+          <label id="campo-altavoz" class="selector">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>
+            <span class="oculto">Altavoz</span>
+            <select id="altavoces"></select>
+          </label>
+        </div>
+
+        <!-- En la llamada: los controles -->
+        <div id="controles" class="controles" hidden>
+          <button id="microfono" class="control" type="button" aria-pressed="true" title="Silenciar el micrófono">
+            <svg class="icono-mic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+            <svg class="icono-mudo" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3M5.5 11.5a6.5 6.5 0 0 0 11 4.7M18.5 11.5a6.5 6.5 0 0 1-.4 2.2M12 18v3M3 3l18 18"/></svg>
+            <span class="oculto">Micrófono</span>
+          </button>
+          <button id="con-subtitulos" class="control" type="button" aria-pressed="true" title="Subtítulos">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 10.2a2 2 0 1 0 0 3.6M17 10.2a2 2 0 1 0 0 3.6"/></svg>
+            <span class="oculto">Subtítulos</span>
+          </button>
+          <button id="con-teclado" class="control" type="button" aria-pressed="false" title="Escribir en vez de hablar">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8"/></svg>
+            <span class="oculto">Escribir</span>
+          </button>
+          <button id="colgar" class="control colgar" type="button" title="Colgar">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M12 9.5c-2.7 0-5.2.7-7.4 2-.6.4-.9 1-.8 1.7l.3 1.8c.1.8.9 1.3 1.7 1.2l2.6-.5c.7-.1 1.2-.7 1.2-1.4v-1.6c1.6-.4 3.2-.4 4.8 0v1.6c0 .7.5 1.3 1.2 1.4l2.6.5c.8.1 1.6-.4 1.7-1.2l.3-1.8c.1-.7-.2-1.3-.8-1.7-2.2-1.3-4.7-2-7.4-2Z"/></svg>
+            <span class="oculto">Colgar</span>
+          </button>
+        </div>
+
+        <form id="formulario" class="formulario" hidden>
+          <label for="texto" class="oculto">Tu respuesta en francés</label>
+          <input id="texto" type="text" maxlength="500" autocomplete="off" placeholder="Escribe en francés" />
+          <button class="enviar">Enviar</button>
+        </form>
+
+        <p id="aviso" class="aviso" role="alert" hidden></p>
+      </section>
+
+      <!-- Centro: la misión antes de llamar; el resumen al terminar -->
+      <section id="mision" class="mision" aria-labelledby="mision-titulo">
+        <p class="mision-etiqueta">Tu misión</p>
+        <h1 id="mision-titulo"></h1>
+        <p id="mision-detalle" class="mision-detalle"></p>
+        <button id="empezar" class="llamar" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l1.5 4.5-2 1.5a11 11 0 0 0 6 6l1.5-2 4.5 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></svg>
+          <span>Empezar llamada</span>
+        </button>
+      </section>
+
+      <section id="final" class="final" aria-labelledby="final-titulo" hidden>
+        <h1 id="final-titulo">Cómo te fue</h1>
+        <p id="resumen" class="resumen"></p>
+        <button id="repetir" class="llamar" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l1.5 4.5-2 1.5a11 11 0 0 0 6 6l1.5-2 4.5 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></svg>
+          <span>Repetir la llamada</span>
+        </button>
+      </section>
+
+      <aside class="lateral">
+        <section class="tarjeta tema" aria-labelledby="tema-titulo">
+          <h2 id="tema-titulo">Tema de la conversación</h2>
+          <div class="tema-ficha">
+            <span class="tema-icono" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H16.5M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/></svg>
+            </span>
+            <p><strong id="titulo" lang="fr"></strong> <span id="nivel" class="nivel"></span></p>
+          </div>
+          <label id="campo-clase" class="campo-clase">Otra clase <select id="clase"></select></label>
+        </section>
+
+        <section class="tarjeta">
+          <div class="pestanas" role="tablist" aria-label="Panel">
+            <button id="pestana-objetivos" role="tab" type="button" aria-selected="true" aria-controls="panel-objetivos">
+              Objetivos <span id="cuenta" class="cuenta"></span>
+            </button>
+            <button id="pestana-transcripcion" role="tab" type="button" aria-selected="false" aria-controls="panel-transcripcion">
+              Transcripción
+            </button>
+          </div>
+          <div id="panel-objetivos" role="tabpanel" aria-labelledby="pestana-objetivos">
+            <ol id="objetivos" class="objetivos"></ol>
+          </div>
+          <div id="panel-transcripcion" role="tabpanel" aria-labelledby="pestana-transcripcion" hidden>
+            <div id="mensajes" class="mensajes" tabindex="0" aria-label="Lo que se ha dicho en la llamada"></div>
+          </div>
+        </section>
+
+        <details class="depuracion">
+          <summary>Depuración</summary>
+          <label>Servidor <select id="servidor"></select></label>
+          <dl id="datos"></dl>
+        </details>
+
+        <p class="creditos">
+          Voz del mesero: <a href="https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/siwis/medium">Piper «siwis»</a>,
+          entrenada con la <a href="https://datashare.is.ed.ac.uk/handle/10283/2353">base SIWIS</a>
+          (Universidad de Edimburgo, CC BY 4.0).
+        </p>
+      </aside>
+    </main>
+  </body>
+</html>

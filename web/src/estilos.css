@@ -1,0 +1,319 @@
+/* Una videollamada con el mesero. Lo propio del café: las frases que logras
+   quedan escritas a mano, como en la pizarra (ardoise) de un café de París. */
+:root {
+  --fondo: #1c201f;
+  --superficie: #262b29;
+  --superficie-alta: #323836;
+  --borde: #3d4542;
+  --texto: #eef2f0;
+  --suave: #a9b4af;
+  --verde: #5fd497; /* llamar, objetivo logrado */
+  --verde-oscuro: #0d2a1b;
+  --rojo: #e0564c; /* colgar, silenciado */
+  --tiza: #f3d97a; /* lo que escribió el alumno */
+  --foco: #9cc3ff;
+  font-family: 'Cabin Variable', sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--texto);
+  background: var(--fondo);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+button:disabled { cursor: default; opacity: 0.55; }
+
+body { min-height: 100dvh; }
+
+/* ---------- Distribución ---------- */
+main {
+  min-height: 100dvh;
+  padding: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 22rem;
+  grid-template-areas: 'escenario centro lateral';
+  gap: 2rem 2.5rem;
+  align-items: center;
+}
+.escenario { grid-area: escenario; display: grid; gap: 1rem; min-width: 0; }
+.mision, .final { grid-area: centro; }
+.lateral { grid-area: lateral; align-self: stretch; display: grid; align-content: start; gap: 1rem; }
+/* En la llamada, la pantalla ocupa también el centro */
+[data-fase='llamada'] .escenario { grid-column: escenario / centro; }
+
+/* ---------- La pantalla del mesero ---------- */
+.pantalla {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  max-height: calc(100dvh - 12rem);
+  width: 100%;
+  border-radius: 1.5rem;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(60% 70% at 50% 48%, #2f5a5f 0%, transparent 70%),
+    radial-gradient(55% 60% at 0% 100%, #1f5a3a 0%, transparent 70%),
+    radial-gradient(50% 55% at 100% 0%, #5a4a32 0%, transparent 70%),
+    #27302e;
+}
+[data-fase='final'] .pantalla { filter: saturate(0.4) brightness(0.8); }
+
+.placa {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  display: grid;
+  padding: 0.55rem 0.9rem;
+  line-height: 1.3;
+  background: rgb(28 32 31 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(6px);
+}
+.placa span { font-size: 0.875rem; color: var(--suave); }
+
+.reloj, .estado {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  background: rgb(28 32 31 / 0.55);
+  border-radius: 999px;
+}
+.reloj.terminada { top: auto; bottom: 1rem; color: var(--suave); }
+.reloj:not(.terminada)::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.45rem; border-radius: 50%; background: var(--rojo); vertical-align: 0.08em; }
+.estado { top: auto; bottom: 1rem; right: auto; left: 1rem; max-width: calc(100% - 2rem); color: var(--suave); }
+.estado:empty { display: none; }
+[data-fase='llamada'] .estado { bottom: auto; top: 4.75rem; }
+
+.avatar {
+  width: clamp(6rem, 22%, 10rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-weight: 700;
+  background: #47727a;
+  box-shadow: 0 0 0 0 rgb(95 212 151 / 0);
+  transition: box-shadow 0.25s;
+}
+/* El aro late mientras el mesero habla */
+.avatar.hablando { animation: latido 1.1s ease-in-out infinite; }
+.avatar.pensando span { opacity: 0.65; }
+@keyframes latido {
+  0%, 100% { box-shadow: 0 0 0 0.3rem rgb(95 212 151 / 0.9), 0 0 0 0.3rem rgb(95 212 151 / 0.25); }
+  50% { box-shadow: 0 0 0 0.3rem rgb(95 212 151 / 0.9), 0 0 0 1.4rem rgb(95 212 151 / 0); }
+}
+
+/* Subtítulos, como en una videollamada */
+.subtitulos {
+  position: absolute;
+  left: 50%;
+  bottom: 1.25rem;
+  translate: -50% 0;
+  width: min(44rem, calc(100% - 13rem));
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  text-align: center;
+}
+.sub-alumno { padding: 0.2rem 0.7rem; font-size: 0.9375rem; color: var(--suave); background: rgb(20 23 22 / 0.7); border-radius: 0.5rem; }
+.sub-alumno::before { content: 'Tú: '; color: var(--tiza); }
+.sub-profesor { display: flex; align-items: center; gap: 0.25rem; padding: 0.45rem 0.5rem 0.45rem 1rem; background: rgb(20 23 22 / 0.82); border-radius: 0.75rem; }
+.sub-profesor p { font-size: clamp(1.0625rem, 1.8vw, 1.3125rem); line-height: 1.35; }
+.sub-profesor p.pensando { color: var(--suave); }
+.oir { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--verde); }
+.oir:hover { background: var(--superficie-alta); }
+
+/* El recuadro del alumno, en la esquina */
+.yo {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  width: clamp(7rem, 18%, 11rem);
+  aspect-ratio: 4 / 3;
+  border-radius: 0.9rem;
+  display: grid;
+  place-items: center;
+  background: var(--superficie);
+  border: 2px solid var(--borde);
+  transition: border-color 0.15s;
+}
+.yo.hablando { border-color: var(--verde); }
+.yo-nombre { font-weight: 700; color: var(--suave); }
+.yo-mudo { position: absolute; top: 0.45rem; right: 0.45rem; padding: 0.15rem; border-radius: 50%; color: #fff; background: var(--rojo); display: none; box-sizing: content-box; }
+.yo.mudo .yo-mudo { display: block; }
+
+/* ---------- Debajo de la pantalla ---------- */
+/* minmax(0, …): los nombres largos de los aparatos no ensanchan la columna */
+.dispositivos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.selector {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-left: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  color: var(--suave);
+}
+.selector select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0 2.25rem 0 0;
+  color: var(--texto);
+  background: transparent;
+  border: 0;
+  appearance: none;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.selector::after { content: ''; position: absolute; right: 1.1rem; width: 0.5rem; height: 0.5rem; border: solid var(--suave); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.15rem; pointer-events: none; }
+.selector select:focus-visible { outline: none; }
+.selector:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
+.selector option { background: var(--superficie); }
+
+.controles { display: flex; justify-content: center; gap: 0.75rem; }
+.control {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--superficie-alta);
+}
+.control:hover:enabled { background: #3d4543; }
+.control[aria-pressed='false'] { color: var(--suave); background: var(--superficie); box-shadow: inset 0 0 0 1px var(--borde); }
+#microfono .icono-mudo { display: none; }
+#microfono[aria-pressed='false'] { color: #fff; background: var(--rojo); box-shadow: none; }
+#microfono[aria-pressed='false'] .icono-mic { display: none; }
+#microfono[aria-pressed='false'] .icono-mudo { display: block; }
+#microfono.cargando { animation: espera 1.2s ease-in-out infinite; }
+@keyframes espera { 50% { opacity: 0.5; } }
+.colgar { width: 4.5rem; border-radius: 999px; color: #fff; background: var(--rojo); }
+.colgar:hover:enabled { background: #c9463d; }
+
+.formulario { display: flex; gap: 0.5rem; max-width: 40rem; width: 100%; justify-self: center; }
+.formulario input { flex: 1; min-width: 0; min-height: 3rem; padding: 0 1.1rem; background: var(--superficie); border: 1px solid var(--borde); border-radius: 999px; }
+.formulario input:focus-visible { outline-offset: 0; }
+.enviar { padding: 0 1.4rem; font-weight: 700; color: var(--verde-oscuro); background: var(--verde); border-radius: 999px; }
+
+.aviso { justify-self: center; padding: 0.6rem 1rem; color: #ffd9d5; background: rgb(224 86 76 / 0.16); border: 1px solid rgb(224 86 76 / 0.5); border-radius: 0.75rem; }
+
+/* ---------- Centro: misión y resumen ---------- */
+.mision, .final { display: grid; justify-items: center; gap: 1rem; text-align: center; }
+.mision-etiqueta { color: var(--suave); }
+.mision h1, .final h1 { font-size: clamp(1.9rem, 3.2vw, 2.75rem); line-height: 1.12; font-weight: 700; text-wrap: balance; }
+.mision-detalle { max-width: 26rem; color: var(--suave); text-wrap: pretty; }
+.llamar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  min-height: 3.4rem;
+  padding: 0 1.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--verde-oscuro);
+  background: var(--verde);
+  border-radius: 999px;
+}
+.llamar:hover:enabled { background: #78e0aa; }
+.final { justify-items: start; text-align: left; align-self: stretch; align-content: center; }
+.resumen { max-height: 58dvh; overflow-y: auto; padding-right: 0.5rem; white-space: pre-line; color: #d9e0dd; }
+
+/* ---------- Lateral ---------- */
+.tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: 1.25rem; overflow: hidden; }
+.tarjeta h2 { padding: 1rem 1.25rem; font-size: 1rem; border-bottom: 1px solid var(--borde); }
+.tema-ficha { display: flex; align-items: center; gap: 1rem; margin: 1rem; padding: 1rem; background: var(--superficie-alta); border-radius: 0.9rem; }
+.tema-icono { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 0.75rem; color: var(--verde-oscuro); background: var(--verde); }
+.tema-ficha strong { font-size: 1.5rem; line-height: 1.2; }
+.nivel { margin-left: 0.25rem; padding: 0.05rem 0.5rem; font-size: 0.8125rem; color: var(--suave); border: 1px solid var(--borde); border-radius: 999px; vertical-align: 0.3em; }
+.campo-clase { display: grid; gap: 0.25rem; margin: 0 1rem 1rem; font-size: 0.875rem; color: var(--suave); }
+.campo-clase select, .depuracion select { min-height: 2.5rem; padding: 0 0.6rem; background: var(--superficie-alta); border: 1px solid var(--borde); border-radius: 0.5rem; }
+
+.pestanas { display: flex; border-bottom: 1px solid var(--borde); }
+.pestanas button { flex: 1; padding: 0.9rem 0.5rem 0.8rem; font-weight: 700; color: var(--suave); border-bottom: 3px solid transparent; }
+.pestanas button[aria-selected='true'] { color: var(--texto); border-bottom-color: var(--verde); }
+.cuenta { margin-left: 0.3rem; padding: 0 0.5rem; font-size: 0.8125rem; font-variant-numeric: tabular-nums; background: var(--superficie-alta); border-radius: 999px; }
+
+/* Objetivos: pasos unidos por una línea */
+.objetivos { list-style: none; padding: 1rem 1.25rem 1.25rem; display: grid; }
+.objetivos li { position: relative; display: grid; grid-template-columns: 2.25rem 1fr; column-gap: 0.85rem; padding-bottom: 1.1rem; }
+.objetivos li:last-child { padding-bottom: 0; }
+.objetivos li::before {
+  content: attr(data-numero);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--superficie-alta);
+  border-radius: 0.6rem;
+}
+.objetivos li:not(:last-child)::after { content: ''; position: absolute; left: calc(1.125rem - 1px); top: 2.55rem; bottom: 0.3rem; width: 2px; background: var(--borde); }
+.meta { padding-top: 0.35rem; line-height: 1.35; }
+.objetivos li[aria-current='step']::before { color: var(--verde-oscuro); background: var(--tiza); }
+.objetivos li[aria-current='step'] .meta { font-weight: 700; }
+.objetivos .cumplido::before { content: '✓'; color: var(--verde-oscuro); background: var(--verde); }
+.objetivos .cumplido:not(:last-child)::after { background: var(--verde); }
+.objetivos .cumplido .meta { color: var(--suave); }
+.frase { grid-column: 2; font-family: Kalam, cursive; font-size: 1.125rem; line-height: 1.35; color: var(--tiza); overflow-wrap: anywhere; }
+.nueva { animation: escribir 0.9s steps(24) both; }
+@keyframes escribir { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* Transcripción */
+.mensajes { display: grid; gap: 0.75rem; max-height: 55dvh; overflow-y: auto; padding: 1rem 1.25rem 1.25rem; }
+.mensajes:empty::before { content: 'Aquí aparecerá lo que se diga en la llamada.'; color: var(--suave); }
+.linea { display: grid; gap: 0.1rem; }
+.linea b { font-size: 0.8125rem; color: var(--suave); }
+.linea.alumno p { color: var(--tiza); }
+
+.depuracion { padding: 0 0.25rem; font-size: 0.9375rem; }
+.depuracion summary { cursor: pointer; color: var(--suave); }
+.depuracion label { display: grid; gap: 0.25rem; margin-top: 0.75rem; }
+.depuracion dt { margin-top: 0.75rem; color: var(--suave); }
+.depuracion dd { white-space: pre-line; overflow-wrap: anywhere; }
+.creditos { padding: 0 0.25rem; font-size: 0.8125rem; color: var(--suave); }
+.creditos a { color: inherit; }
+
+/* ---------- Pantallas medianas: el lateral pasa abajo ---------- */
+@media (max-width: 75rem) {
+  main { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas: 'escenario centro' 'lateral lateral'; align-items: start; }
+  .lateral { grid-template-columns: 1fr 1fr; align-items: start; }
+  .depuracion, .creditos { grid-column: 1 / -1; }
+}
+
+/* ---------- Celular ---------- */
+@media (max-width: 52rem) {
+  main { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'escenario' 'centro' 'lateral'; gap: 1.5rem; }
+  [data-fase='llamada'] .escenario { grid-column: auto; }
+  .pantalla { aspect-ratio: 4 / 5; max-height: 70dvh; }
+  /* La inicial sube y los subtítulos quedan debajo, sin taparla */
+  [data-fase='llamada'] .pantalla { place-items: start center; padding-top: 7.5rem; }
+  .subtitulos { width: calc(100% - 2rem); bottom: 1rem; }
+  .yo { width: 5.5rem; top: 3.75rem; bottom: auto; }
+  [data-fase='llamada'] .estado { top: 5.25rem; max-width: calc(100% - 8.5rem); }
+  .dispositivos { grid-template-columns: minmax(0, 1fr); }
+  .lateral { grid-template-columns: 1fr; }
+  .final { justify-items: center; text-align: center; }
+  .resumen { max-height: none; text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nueva, #microfono.cargando { animation: none; }
+  .avatar.hablando { animation: none; box-shadow: 0 0 0 0.35rem var(--verde); }
+}

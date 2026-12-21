@@ -1,0 +1,440 @@
+import '@fontsource-variable/cabin';
+import '@fontsource/kalam/400.css';
+import './estilos.css';
+import { SERVIDORES, crearSesion, enviarTurno, verEstado } from './api.js';
+import { crearOido } from './oido.js';
+import { crearVoz, pareceEspanol } from './voz.js';
+
+// Las mismas fichas que usa el servidor: una clase nueva aparece sola.
+const CLASES = Object.values(import.meta.glob('../../clases/*.json', { eager: true, import: 'default' }));
+
+const $ = (id) => document.getElementById(id);
+const ui = Object.fromEntries(
+  ['app', 'pantalla', 'nombre-profesor', 'papel-profesor', 'reloj', 'estado', 'avatar', 'inicial', 'subtitulos',
+    'sub-alumno', 'sub-texto', 'oir', 'yo', 'dispositivos', 'microfonos', 'campo-altavoz', 'altavoces', 'controles',
+    'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-titulo',
+    'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'campo-clase', 'clase', 'cuenta',
+    'objetivos', 'mensajes', 'servidor', 'datos'].map((id) => [id, $(id)]),
+);
+
+let ficha = CLASES[0];
+let servidor = SERVIDORES[0].url;
+let medidas = {}; // { estado, msOido, msTurno, msVoz } para el panel de depuración
+let ocupada = false; // hay una petición en curso
+let oidoPendiente = ''; // lo que el alumno dijo mientras tanto
+let sesion; // { id, cumplidos, frases: lo que dijo el alumno al lograr cada objetivo }
+let ultimo = ''; // lo último que dijo el mesero, para "Oír de nuevo"
+let avisos = { voz: '', oido: '' }; // lo que se muestra en la etiqueta de estado
+let reloj; // intervalo del contador de la llamada
+
+/** Crea un elemento. El texto va con textContent: nunca se interpreta como HTML. */
+function crear(etiqueta, clase, texto, idioma) {
+  const el = document.createElement(etiqueta);
+  if (clase) el.className = clase;
+  if (texto !== undefined) el.textContent = texto;
+  if (idioma) el.lang = idioma;
+  return el;
+}
+
+/** Nombre y papel del profesor. La ficha puede no traer nombre: se usa su papel. */
+function profesor() {
+  const papel = ficha.rol_profesor.split(/[.,]/)[0].trim(); // "Mesero de un café en París"
+  const nombre = ficha.nombre_profesor ?? papel;
+  return { nombre, papel, inicial: nombre[0].toUpperCase() };
+}
+
+// ---------- Fases: sala (antes de llamar), llamada, final ----------
+
+function ponerFase(fase) {
+  ui.app.dataset.fase = fase;
+  const enLlamada = fase === 'llamada';
+  ui.mision.hidden = fase !== 'sala';
+  ui.final.hidden = fase !== 'final';
+  ui.dispositivos.hidden = fase !== 'sala';
+  ui.controles.hidden = ui.yo.hidden = !enLlamada;
+  ui.reloj.hidden = fase === 'sala';
+  ui.reloj.classList.toggle('terminada', fase === 'final');
+  ui.formulario.hidden = !enLlamada || ui['con-teclado'].ariaPressed !== 'true';
+  ui['campo-clase'].hidden = fase !== 'sala' || CLASES.length < 2;
+  pintarSubtitulos();
+  if (!enLlamada) {
+    clearInterval(reloj);
+    ui.avatar.classList.remove('hablando', 'pensando');
+  }
+}
+
+function pintarSala() {
+  const { nombre, papel, inicial } = profesor();
+  const total = ficha.objetivos.length;
+  ui['nombre-profesor'].textContent = nombre;
+  ui['papel-profesor'].textContent = nombre === papel ? ficha.titulo : papel;
+  ui.inicial.textContent = inicial;
+  ui.titulo.textContent = ficha.titulo;
+  ui.nivel.textContent = ficha.nivel;
+  ui['mision-titulo'].textContent = `Llama a ${nombre} y logra ${total} ${total === 1 ? 'objetivo' : 'objetivos'} en francés`;
+  ui['mision-detalle'].textContent =
+    `Tu papel: ${ficha.rol_alumno.toLowerCase()}. Habla con naturalidad; si te trabas, dilo en español y te ayudará.`;
+  sesion = undefined;
+  voz.callar();
+  oido.apagar();
+  ui.mensajes.replaceChildren();
+  ui.datos.replaceChildren();
+  medidas = {};
+  avisar();
+  ponerFase('sala');
+  pintarObjetivos();
+}
+
+// ---------- Pintar ----------
+
+function pintarObjetivos(desde = Infinity) {
+  const { cumplidos, frases } = sesion ?? { cumplidos: 0, frases: [] };
+  const total = ficha.objetivos.length;
+  ui.cuenta.textContent = sesion ? `${cumplidos} de ${total}` : total;
+  ui.objetivos.replaceChildren(
+    ...ficha.objetivos.map(({ meta }, i) => {
+      const li = crear('li', i < cumplidos ? 'cumplido' : '');
+      li.dataset.numero = i + 1;
+      if (sesion && i === cumplidos) li.setAttribute('aria-current', 'step');
+      li.append(crear('span', 'meta', meta));
+      if (i < cumplidos) li.append(crear('span', i >= desde ? 'frase nueva' : 'frase', frases[i], 'fr'));
+      return li;
+    }),
+  );
+}
+
+function pintarDatos(cambios) {
+  medidas = { ...medidas, ...cambios };
+  const { estado, msOido, msTurno, msVoz } = medidas;
+  if (!estado) return;
+  const filas = {
+    'Objetivo actual': estado.objetivoActual ?? 'ninguno, todos cumplidos',
+    'Nivel de ayuda': estado.nivelAyuda,
+    Turnos: estado.turnos,
+    ...(msOido && { 'Voz a texto': `${msOido} ms` }),
+    ...(msTurno && { 'Espera de la respuesta': `${msTurno} ms` }),
+    ...(msVoz && { 'Espera de la voz': `${msVoz} ms` }),
+    'Errores anotados': estado.errores.join('\n') || 'ninguno',
+  };
+  ui.datos.replaceChildren(
+    ...Object.entries(filas).flatMap(([k, v]) => [crear('dt', '', k), crear('dd', '', v)]),
+  );
+}
+
+/** La ayuda en español no se lee en voz alta: se muestra aunque los subtítulos estén apagados. */
+function pintarSubtitulos() {
+  const activos = ui['con-subtitulos'].ariaPressed === 'true';
+  ui.subtitulos.hidden = ui.app.dataset.fase !== 'llamada' || !(activos || ui['sub-texto'].lang === 'es');
+}
+
+function pintarEstado(cambios) {
+  avisos = { ...avisos, ...cambios };
+  ui.estado.textContent = [avisos.voz, avisos.oido].filter(Boolean).join('\n');
+}
+
+/** Agrega una línea a la transcripción. */
+function transcribir(quien, texto, idioma) {
+  const linea = crear('div', `linea ${quien === 'Tú' ? 'alumno' : ''}`);
+  linea.append(crear('b', '', quien), crear('p', '', texto, idioma));
+  ui.mensajes.append(linea);
+  ui.mensajes.scrollTop = ui.mensajes.scrollHeight;
+  return linea;
+}
+
+/** Lo que dice el mesero: va a los subtítulos, a la transcripción y a la voz. */
+function mostrarProfesor(texto) {
+  const espanol = pareceEspanol(texto);
+  ultimo = texto;
+  ui['sub-texto'].textContent = texto;
+  ui['sub-texto'].lang = espanol ? 'es' : 'fr';
+  ui['sub-texto'].classList.remove('pensando');
+  ui.oir.hidden = espanol; // la voz es francesa: no lee el español
+  ui.avatar.classList.remove('pensando');
+  pintarSubtitulos();
+  transcribir(profesor().nombre, texto, espanol ? 'es' : 'fr');
+  voz.hablar(texto);
+}
+
+function avisar(mensaje) {
+  ui.aviso.hidden = !mensaje;
+  ui.aviso.textContent = mensaje ?? '';
+}
+
+function ocupar(ocupado) {
+  ocupada = ocupado;
+  for (const el of document.querySelectorAll('.enviar, #empezar, #repetir, select')) el.disabled = ocupado;
+  ui.texto.readOnly = ocupado; // readOnly conserva el foco; disabled lo perdería
+}
+
+function arrancarReloj() {
+  const inicio = Date.now();
+  const pintar = () => {
+    const s = Math.floor((Date.now() - inicio) / 1000);
+    ui.reloj.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  clearInterval(reloj);
+  pintar();
+  reloj = setInterval(pintar, 1000);
+}
+
+// ---------- Clase ----------
+
+/** Pide el estado al servidor y actualiza los objetivos y la depuración. */
+async function actualizarEstado(texto, msTurno) {
+  let estado;
+  try {
+    estado = await verEstado(servidor, sesion.id);
+  } catch {
+    return; // solo existe en desarrollo: la clase funciona igual sin él
+  }
+  const antes = sesion.cumplidos;
+  sesion.cumplidos =
+    estado.objetivoActual === null
+      ? ficha.objetivos.length
+      : ficha.objetivos.findIndex((o) => o.id === estado.objetivoActual);
+  for (let i = antes; i < sesion.cumplidos; i++) sesion.frases[i] = texto;
+  pintarObjetivos(antes);
+  pintarDatos({ estado, msTurno });
+}
+
+async function empezar() {
+  voz.preparar(); // dentro del clic: el navegador solo deja sonar audio así
+  medidas = {};
+  oidoPendiente = '';
+  ocupar(true);
+  avisar();
+  try {
+    const { sesionId, saludo } = await crearSesion(servidor, ficha.id);
+    sesion = { id: sesionId, cumplidos: 0, frases: [] };
+    ui.mensajes.replaceChildren();
+    ui['sub-alumno'].hidden = true;
+    ponerFase('llamada');
+    arrancarReloj();
+    mostrarProfesor(saludo);
+    pintarObjetivos();
+    if (ui.microfono.ariaPressed === 'true') encenderMicrofono();
+    await actualizarEstado();
+  } catch (error) {
+    avisar(error.message);
+  } finally {
+    ocupar(false);
+  }
+}
+
+/** Un turno completo, escrito o hablado. */
+async function decir(texto) {
+  const id = sesion.id;
+  voz.callar();
+  ocupar(true);
+  avisar();
+  ui['sub-alumno'].textContent = texto;
+  ui['sub-alumno'].hidden = false;
+  ui['sub-texto'].textContent = '…';
+  ui['sub-texto'].classList.add('pensando');
+  ui.oir.hidden = true;
+  ui.avatar.classList.add('pensando');
+  const linea = transcribir('Tú', texto, 'fr');
+  const inicio = performance.now();
+  try {
+    const { respuesta, terminado, resumen } = await enviarTurno(servidor, id, texto);
+    if (sesion?.id !== id) return; // colgó mientras esperaba
+    const ms = Math.round(performance.now() - inicio);
+    mostrarProfesor(respuesta);
+    await actualizarEstado(texto, ms);
+    if (terminado) return terminar(resumen);
+  } catch (error) {
+    if (sesion?.id !== id) return;
+    // El servidor no guardó el turno: se devuelve el texto para reintentar por escrito.
+    linea.remove();
+    ui['sub-alumno'].hidden = true;
+    mostrarUltimo();
+    avisar(error.message);
+    if (error.status === 404 || error.status === 409) return colgar(error.message); // hay que empezar otra
+    ui.texto.value = texto;
+    abrirTeclado(true);
+  } finally {
+    ocupar(false);
+  }
+
+  if (oidoPendiente && sesion?.id === id) {
+    const siguiente = oidoPendiente;
+    oidoPendiente = '';
+    decir(siguiente);
+  }
+}
+
+/** Vuelve a dejar en los subtítulos lo último que dijo el mesero. */
+function mostrarUltimo() {
+  ui['sub-texto'].textContent = ultimo;
+  ui['sub-texto'].classList.remove('pensando');
+  ui.avatar.classList.remove('pensando');
+  ui.oir.hidden = ui['sub-texto'].lang === 'es';
+}
+
+function terminar(resumen) {
+  oido.apagar();
+  ui.resumen.textContent = resumen;
+  ui.reloj.textContent = `Llamada terminada, ${ui.reloj.textContent}`;
+  ponerFase('final');
+  pintarEstado({ oido: '' });
+  ui.repetir.focus({ preventScroll: true });
+}
+
+/** Cuelga antes de terminar. La voz se corta; la sesión del servidor caduca sola. */
+function colgar(mensaje) {
+  pintarSala();
+  if (mensaje) avisar(mensaje);
+}
+
+function abrirTeclado(abierto) {
+  ui['con-teclado'].ariaPressed = String(abierto);
+  ui.formulario.hidden = !abierto || ui.app.dataset.fase !== 'llamada';
+  if (abierto) ui.texto.focus({ preventScroll: true });
+}
+
+// ---------- Voz ----------
+
+const voz = crearVoz({
+  alCambiar({ estado, parte }) {
+    pintarEstado({
+      voz: {
+        cargando:
+          parte < 1
+            ? `Cargando la voz: ${Math.floor(parte * 100)} %. La primera vez tarda más.`
+            : 'Preparando la voz…',
+        lista: '',
+        fallo: 'No se pudo cargar la voz. Sigue con los subtítulos.',
+      }[estado],
+    });
+  },
+  alSonar: (msVoz) => pintarDatos({ msVoz }),
+  alHablar: (sonando) => ui.avatar.classList.toggle('hablando', sonando),
+});
+
+// ---------- Micrófono ----------
+
+let yaHablo = false; // la primera vez se explica que puede hablar cuando quiera
+
+const oido = crearOido({
+  alCambiar({ estado, parte, mensaje }) {
+    const apagado = estado === 'apagado' || estado === 'fallo';
+    if (estado === 'fallo') ui.microfono.ariaPressed = 'false';
+    ui.microfono.classList.toggle('cargando', estado === 'cargando');
+    ui.yo.classList.toggle('mudo', apagado);
+    ui.yo.classList.toggle('hablando', estado === 'hablando');
+    if (estado === 'hablando') yaHablo = true;
+    pintarEstado({
+      oido: {
+        apagado: '',
+        cargando:
+          parte < 1
+            ? `Cargando el micrófono: ${Math.floor(parte * 100)} %. La primera vez tarda más.`
+            : 'Preparando el micrófono…',
+        escuchando: yaHablo ? '' : 'Te escucho. Habla cuando quieras.',
+        hablando: '',
+        entendiendo: 'Entendiendo lo que dijiste…',
+        fallo: mensaje,
+      }[estado],
+    });
+  },
+  alHablar: () => voz.callar(),
+  alOir(texto, msOido) {
+    pintarDatos({ msOido });
+    if (!sesion || ui.app.dataset.fase !== 'llamada') return;
+    if (ocupada) oidoPendiente = `${oidoPendiente} ${texto}`.trim();
+    else decir(texto);
+  },
+});
+
+function encenderMicrofono() {
+  ui.microfono.ariaPressed = 'true';
+  ui.microfono.title = 'Silenciar el micrófono';
+  oido.encender({ microfono: ui.microfonos.value }).then(listarDispositivos);
+}
+
+// ---------- Micrófono y altavoz a elegir ----------
+
+const puedeElegirAltavoz = 'setSinkId' in AudioContext.prototype;
+
+/** Los nombres de los aparatos solo aparecen después de dar permiso al micrófono. */
+async function listarDispositivos() {
+  const lista = (await navigator.mediaDevices?.enumerateDevices().catch(() => [])) ?? [];
+  const llenar = (select, tipo, predeterminado, guardado) => {
+    const propios = lista.filter((d) => d.kind === tipo && d.deviceId && d.deviceId !== 'default' && d.label);
+    select.replaceChildren(
+      new Option(predeterminado, ''),
+      ...propios.map((d) => new Option(d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, ''), d.deviceId)),
+    );
+    select.value = propios.some((d) => d.deviceId === guardado) ? guardado : '';
+  };
+  llenar(ui.microfonos, 'audioinput', 'Predeterminado', localStorage.getItem('microfono'));
+  llenar(ui.altavoces, 'audiooutput', 'Predeterminado', localStorage.getItem('altavoz'));
+  ui['campo-altavoz'].hidden = !puedeElegirAltavoz;
+  voz.cambiarSalida(ui.altavoces.value);
+}
+
+// ---------- Eventos ----------
+
+ui.clase.append(...CLASES.map((c) => new Option(`${c.titulo} (${c.nivel})`, c.id)));
+ui.servidor.append(...SERVIDORES.map((s) => new Option(s.nombre, s.url)));
+
+ui.clase.addEventListener('change', () => {
+  ficha = CLASES.find((c) => c.id === ui.clase.value);
+  pintarSala();
+});
+ui.servidor.addEventListener('change', () => {
+  servidor = ui.servidor.value; // las sesiones no se comparten entre servidores
+  pintarSala();
+});
+ui.microfonos.addEventListener('change', () => localStorage.setItem('microfono', ui.microfonos.value));
+ui.altavoces.addEventListener('change', () => {
+  localStorage.setItem('altavoz', ui.altavoces.value);
+  voz.cambiarSalida(ui.altavoces.value);
+});
+navigator.mediaDevices?.addEventListener('devicechange', listarDispositivos);
+
+ui.microfono.addEventListener('click', () => {
+  if (ui.microfono.ariaPressed === 'true') {
+    ui.microfono.ariaPressed = 'false';
+    ui.microfono.title = 'Activar el micrófono';
+    oido.apagar();
+  } else {
+    voz.callar();
+    encenderMicrofono();
+  }
+});
+ui['con-subtitulos'].ariaPressed = String(localStorage.getItem('subtitulos') !== 'no');
+ui['con-subtitulos'].addEventListener('click', () => {
+  const activos = ui['con-subtitulos'].ariaPressed !== 'true';
+  ui['con-subtitulos'].ariaPressed = String(activos);
+  localStorage.setItem('subtitulos', activos ? 'si' : 'no');
+  pintarSubtitulos();
+});
+ui['con-teclado'].addEventListener('click', () => abrirTeclado(ui['con-teclado'].ariaPressed !== 'true'));
+ui.oir.addEventListener('click', () => {
+  voz.preparar();
+  voz.hablar(ultimo);
+});
+ui.colgar.addEventListener('click', () => colgar());
+ui.empezar.addEventListener('click', empezar);
+ui.repetir.addEventListener('click', empezar);
+ui.formulario.addEventListener('submit', (evento) => {
+  evento.preventDefault();
+  const texto = ui.texto.value.trim();
+  if (!texto || ui.texto.readOnly) return;
+  ui.texto.value = '';
+  decir(texto);
+});
+
+for (const pestana of document.querySelectorAll('[role="tab"]')) {
+  pestana.addEventListener('click', () => {
+    for (const otra of document.querySelectorAll('[role="tab"]')) {
+      const elegida = otra === pestana;
+      otra.ariaSelected = String(elegida);
+      $(otra.getAttribute('aria-controls')).hidden = !elegida;
+    }
+  });
+}
+
+listarDispositivos();
+pintarSala();

@@ -1,0 +1,20 @@
+{
+  "name": "talkia",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server-simple",
+    "web"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "simple": "npm start -w server-simple",
+    "probar": "node scripts/probar.js",
+    "chat": "node scripts/probar.js --chat",
+    "web": "npm run dev -w web"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
