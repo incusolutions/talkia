@@ -230,6 +230,12 @@ main {
   border-radius: 999px;
 }
 .llamar:hover:enabled { background: #78e0aa; }
+.conexion { display: grid; justify-items: center; gap: 0.75rem; }
+.conexion-nota { max-width: 26rem; font-size: 0.875rem; color: var(--suave); text-wrap: pretty; }
+.conexion-nota a { color: var(--texto); }
+.conectado { font-size: 0.875rem; color: var(--suave); }
+.enlace { color: var(--texto); text-decoration: underline; text-underline-offset: 0.2em; }
+.enlace:hover { color: var(--verde); }
 .final { justify-items: start; text-align: left; align-self: stretch; align-content: center; }
 .resumen { max-height: 58dvh; overflow-y: auto; padding-right: 0.5rem; white-space: pre-line; color: #d9e0dd; }
 

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import {
   ClaseNoEncontrada,
+  configurarIA,
   IDIOMAS,
   cargarFicha,
   esquemaRespuesta,
@@ -129,4 +130,16 @@ test('el idioma de la ficha cambia el idioma del personaje y del resumen', async
   assert.match(mensajesResumen({ ficha: metro, historial: [], errores: [] })[0].content, /profesor de inglés/);
   assert.match(mensajesTurno({ ficha: cafe, indiceObjetivo: 0, historial: [], texto: 'x' })[0].content, /practicar francés hablado/);
   assert.equal(respuestaRespaldo(metro), IDIOMAS.en.respaldo);
+});
+
+test('configurarIA elige la IA según el .env', () => {
+  assert.equal(configurarIA({ OPENROUTER_API_KEY: 'a', DEEPSEEK_API_KEY: 'b' }).proveedor, 'openrouter');
+  assert.equal(configurarIA({ DEEPSEEK_API_KEY: 'b' }).proveedor, 'deepseek');
+  const sinNada = configurarIA({});
+  assert.equal(sinNada.proveedor, 'openrouter');
+  assert.equal(sinNada.conectar, true);
+  assert.equal(configurarIA({ IA: 'ollama' }).conectar, false);
+  assert.deepEqual(configurarIA({ IA: 'openrouter', MODELO: 'x:free, y:free' }).modelos, ['x:free', 'y:free']);
+  assert.throws(() => configurarIA({ IA: 'gpt' }), /no existe/);
+  assert.throws(() => configurarIA({ IA: 'deepseek' }), /DEEPSEEK_API_KEY/);
 });

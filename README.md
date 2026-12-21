@@ -14,14 +14,16 @@ y al final te da un resumen en español con tus errores y frases para practicar.
 
 - **Tu voz no sale de tu computadora.** El micrófono (Silero VAD), la voz a texto
   (Earshot) y la voz del personaje (Piper) corren en tu navegador.
-- **Solo el texto viaja** a un servidor Node, que guarda tu key y le pregunta a la IA.
+- **Solo el texto viaja** a un servidor Node, que le pregunta a la IA.
 - **El código lleva la clase, no el modelo:** el servidor sabe en qué objetivo vas y
   en cada turno le da a la IA solo ese objetivo.
 
 ## Requisitos
 
 - Node 22 o más nuevo.
-- Una key de [DeepSeek](https://platform.deepseek.com).
+- Una cuenta de [OpenRouter](https://openrouter.ai), gratis. Los modelos «:free» no
+  necesitan crédito: 50 mensajes al día (1000 si alguna vez cargaste 10 dólares).
+  También sirve DeepSeek, o [Ollama](https://ollama.com) en tu computadora sin internet.
 - Chrome o Edge en una computadora (la primera vez descarga unos 380 MB de modelos,
   que quedan guardados en el navegador, y 63 MB más si usas el otro idioma).
 
@@ -31,7 +33,7 @@ y al final te da un resumen en español con tus errores y frases para practicar.
 git clone <este repo> talkia
 cd talkia
 npm install
-cp .env.example .env    # y pon tu key en DEEPSEEK_API_KEY
+cp .env.example .env    # opcional: ver "Elegir la IA"
 ```
 
 En una terminal arranca el servidor y en otra la página:
@@ -41,8 +43,21 @@ npm run simple
 npm run web
 ```
 
-Abre http://localhost:5173 y pulsa **Empezar llamada**. Usa audífonos para que el
-micrófono no capte la voz del personaje.
+Abre http://localhost:5173, pulsa **Conectar con OpenRouter**, entra a tu cuenta (o
+créala gratis en el mismo paso, sin tarjeta) y luego **Empezar llamada**. Usa audífonos para que el micrófono no capte la voz del
+personaje.
+
+## Elegir la IA
+
+| En el `.env` | Qué pasa |
+|---|---|
+| Nada | OpenRouter. Cada persona conecta su cuenta con el botón; su key se guarda solo en su navegador y el servidor la usa sin guardarla. |
+| `OPENROUTER_API_KEY=…` | OpenRouter con esa cuenta para todas las clases; no aparece el botón. |
+| `DEEPSEEK_API_KEY=…` | DeepSeek (`deepseek-flash`), si no hay key de OpenRouter. |
+| `IA=ollama` | [Ollama](https://ollama.com) en tu computadora, sin key ni internet. Cambia el modelo con `MODELO=`. Experimental: todavía sin probar. |
+
+Con OpenRouter, talkia usa solo modelos gratis y prueba el siguiente si uno está
+saturado. Puedes cambiarlos con `MODELO=` (ver `.env.example`).
 
 ## Crear una situación
 

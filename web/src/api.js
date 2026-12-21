@@ -15,12 +15,20 @@ export class ErrorApi extends Error {
   }
 }
 
+let clave = ''; // key de OpenRouter de la persona, si conectó su cuenta
+
+/** La key que va en cada petición. '' para no mandar ninguna. */
+export const usarClave = (nueva) => (clave = nueva);
+
 async function pedir(url, body) {
   let r;
   try {
     r = await fetch(url, {
       method: body ? 'POST' : 'GET',
-      headers: body && { 'content-type': 'application/json' },
+      headers: {
+        ...(body && { 'content-type': 'application/json' }),
+        ...(clave && { authorization: `Bearer ${clave}` }),
+      },
       body: body && JSON.stringify(body),
     });
   } catch {
@@ -34,3 +42,4 @@ async function pedir(url, body) {
 export const crearSesion = (base, claseId) => pedir(`${base}/api/sesiones`, { claseId });
 export const enviarTurno = (base, id, texto) => pedir(`${base}/api/sesiones/${id}/turnos`, { texto });
 export const verEstado = (base, id) => pedir(`${base}/api/sesiones/${id}/estado`);
+export const verConfig = (base) => pedir(`${base}/api/config`);

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ClaseTerminada,
+  FaltaConectar,
   respuestaRespaldo,
   SesionNoEncontrada,
   cargarFicha,
@@ -10,12 +11,13 @@ import {
   mensajesTurno,
   resumenRespaldo,
 } from '@talkia/shared';
-import { crearDeepSeek } from './deepseek.js';
+import { crearIA } from './ia.js';
 
 const VENCE_MS = 2 * 60 * 60 * 1000; // sesión sin uso
 
-export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
-  const deepseek = crearDeepSeek({ apiKey, baseURL });
+/** ia: lo que devuelve configurarIA() (qué proveedor, modelo y key del .env). */
+export function crearMotor({ ia, maxTurnos = 60 }) {
+  const modelo = crearIA(ia);
   const sesiones = new Map();
 
   function borrarVencidas() {
@@ -29,9 +31,9 @@ export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
     return sesion;
   }
 
-  async function crearResumen({ ficha, historial, errores }) {
+  async function crearResumen({ ficha, historial, errores }, apiKey) {
     try {
-      const resumen = await deepseek.resumir(mensajesResumen({ ficha, historial, errores }));
+      const resumen = await modelo.resumir(mensajesResumen({ ficha, historial, errores }), apiKey);
       if (resumen) return resumen;
     } catch (error) {
       console.error('Falló el resumen:', error.cause?.message ?? error.message);
@@ -40,7 +42,12 @@ export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
   }
 
   return {
-    async crearSesion(claseId) {
+    /** Lo que la página necesita saber. Nunca incluye la key. */
+    ia: { proveedor: ia.proveedor, nombre: ia.nombre, modelo: ia.modelos[0], conectar: ia.conectar },
+
+    // apiKey: la de la persona, si conectó su cuenta en la página. No se guarda en la sesión.
+    async crearSesion(claseId, { apiKey } = {}) {
+      if (ia.conectar && !apiKey) throw new FaltaConectar();
       const ficha = await cargarFicha(claseId);
       borrarVencidas();
       const sesionId = randomUUID();
@@ -58,13 +65,15 @@ export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
     },
 
     // La capa HTTP garantiza un solo turno a la vez por sesión.
-    async turno(sesionId, texto) {
+    async turno(sesionId, texto, { apiKey } = {}) {
+      if (ia.conectar && !apiKey) throw new FaltaConectar();
       const sesion = buscar(sesionId);
       if (sesion.terminado) throw new ClaseTerminada();
       sesion.ultimoUso = Date.now();
 
-      // Si DeepSeek no está disponible, esto lanza y la sesión queda intacta.
-      const datos = await deepseek.responder(mensajesTurno({ ...sesion, texto }));
+      // Si la IA no está disponible, esto lanza y la sesión queda intacta.
+      const { datos, modelo: usado } = await modelo.responder(mensajesTurno({ ...sesion, texto }), apiKey);
+      sesion.modelo = usado;
       sesion.turnos++;
 
       if (datos) {
@@ -82,16 +91,17 @@ export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
       sesion.terminado =
         sesion.indiceObjetivo >= sesion.ficha.objetivos.length || sesion.turnos >= maxTurnos;
       if (!sesion.terminado) return { respuesta, terminado: false };
-      return { respuesta, terminado: true, resumen: await crearResumen(sesion) };
+      return { respuesta, terminado: true, resumen: await crearResumen(sesion, apiKey) };
     },
 
     async estado(sesionId) {
-      const { ficha, indiceObjetivo, errores, nivelAyuda, turnos } = buscar(sesionId);
+      const { ficha, indiceObjetivo, errores, nivelAyuda, turnos, modelo } = buscar(sesionId);
       return {
         objetivoActual: ficha.objetivos[indiceObjetivo]?.id ?? null,
         errores,
         nivelAyuda,
         turnos,
+        modelo: modelo ?? null, // el que respondió el último turno
       };
     },
   };

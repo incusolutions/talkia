@@ -1,9 +1,9 @@
-// Prueba el servidor completo por HTTP contra un DeepSeek simulado.
+// Prueba el servidor completo por HTTP contra una IA simulada (DeepSeek u OpenRouter).
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import http from 'node:http';
 import { test } from 'node:test';
-import { IDIOMAS } from '@talkia/shared';
+import { IDIOMAS, configurarIA } from '@talkia/shared';
 import { crearApp } from '@talkia/shared/http';
 import { crearMotor } from '../src/motor.js';
 
@@ -21,25 +21,35 @@ const dice = (cambios) =>
   JSON.stringify({ respuesta: 'Oui !', objetivo_cumplido: false, error: null, nivel_ayuda: 0, ...cambios });
 const cumple = dice({ objetivo_cumplido: true });
 
-/** respuestas: textos que "dirá" el modelo en orden; un número es un error HTTP. */
-async function preparar(t, respuestas, { motor = {}, app = {} } = {}) {
+/**
+ * respuestas: textos que "dirá" el modelo en orden; un número es un error HTTP.
+ * env: el .env simulado (por defecto, DeepSeek con key). key: la que manda la página.
+ */
+async function preparar(t, respuestas, { motor = {}, app = {}, env = { DEEPSEEK_API_KEY: 'prueba' }, key } = {}) {
   const recibidas = [];
+  const llaves = []; // cabecera Authorization que recibió la IA en cada llamada
   const baseURL = await escuchar(t, async (req, res) => {
     let cuerpo = '';
     for await (const parte of req) cuerpo += parte;
     recibidas.push(JSON.parse(cuerpo));
+    llaves.push(req.headers.authorization);
     let r = respuestas.shift();
     if (typeof r === 'function') r = await r();
+    if (r?.status) {
+      // { status, error }: un error con el cuerpo exacto que daría el proveedor
+      res.writeHead(r.status, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: r.error }));
+    }
     res.writeHead(typeof r === 'number' ? r : 200, { 'content-type': 'application/json' });
     res.end(
       JSON.stringify(
-        typeof r === 'number' ? { error: { message: 'fallo' } } : { choices: [{ message: { content: r } }] },
+        typeof r === 'number' ? { error: { message: 'fallo' } } : { model: 'prueba-modelo', choices: [{ message: { content: r } }] },
       ),
     );
   });
   const url = await escuchar(
     t,
-    crearApp(crearMotor({ apiKey: 'prueba', baseURL, ...motor }), {
+    crearApp(crearMotor({ ia: configurarIA({ ...env, IA_URL: baseURL }), ...motor }), {
       desarrollo: true,
       registrar() {},
       ...app,
@@ -48,7 +58,7 @@ async function preparar(t, respuestas, { motor = {}, app = {} } = {}) {
   const pedir = async (ruta, body) => {
     const r = await fetch(url + ruta, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
     return { status: r.status, ...(await r.json()) };
@@ -56,6 +66,7 @@ async function preparar(t, respuestas, { motor = {}, app = {} } = {}) {
   const { sesionId, saludo } = await pedir('/api/sesiones', { claseId: 'au-cafe' });
   return {
     recibidas,
+    llaves,
     pedir,
     saludo,
     decir: (texto) => pedir(`/api/sesiones/${sesionId}/turnos`, { texto }),
@@ -78,11 +89,11 @@ test('clase completa: avanza, anota errores y termina con resumen', async (t) =>
   assert.deepEqual(await c.decir('Bonjour'), { status: 200, respuesta: 'Oui !', terminado: false });
   await c.decir('No entiendo');
   assert.deepEqual(await c.estado(), {
-    status: 200, objetivoActual: 'bebida', errores: [], nivelAyuda: 1, turnos: 2,
+    status: 200, objetivoActual: 'bebida', errores: [], nivelAyuda: 1, turnos: 2, modelo: 'prueba-modelo',
   });
   await c.decir('Je veux un café');
   assert.deepEqual(await c.estado(), {
-    status: 200, objetivoActual: 'comida', errores: ['usar je voudrais'], nivelAyuda: 0, turnos: 3,
+    status: 200, objetivoActual: 'comida', errores: ['usar je voudrais'], nivelAyuda: 0, turnos: 3, modelo: 'prueba-modelo',
   });
   await c.decir('Un croissant');
   await c.decir("C'est combien ?");
@@ -114,11 +125,72 @@ test('si el JSON falla dos veces usa la frase de respaldo y no avanza', async (t
   assert.equal(c.recibidas.at(-1).messages.filter((m) => m.role === 'user').length, 1);
 });
 
-test('si DeepSeek rechaza la petición da 502 y la sesión queda intacta', async (t) => {
-  const c = await preparar(t, [401, cumple]);
+test('si la IA falla da 502 y la sesión queda intacta', async (t) => {
+  // El SDK reintenta una vez los errores 5xx y 429 (REINTENTOS_RED): por eso van dos.
+  const c = await preparar(t, [500, 500, cumple]);
   assert.equal((await c.decir('Bonjour')).status, 502);
   assert.equal((await c.estado()).turnos, 0);
   assert.equal((await c.decir('Bonjour')).status, 200);
+});
+
+test('key rechazada, sin crédito o límite alcanzado: lo dice claro', async (t) => {
+  const c = await preparar(t, [401, 402, 429, 429]);
+  const [rechazada, sinCredito, limite] = [await c.decir('a'), await c.decir('b'), await c.decir('c')];
+  assert.equal(rechazada.status, 401);
+  assert.match(rechazada.error, /conectar/);
+  assert.equal(sinCredito.status, 402);
+  assert.match(sinCredito.error, /:free/);
+  assert.equal(limite.status, 429);
+  assert.match(limite.error, /límite/);
+  assert.equal((await c.estado()).turnos, 0);
+});
+
+test('distingue el límite diario del modelo gratis saturado', async (t) => {
+  // Cuerpo real de OpenRouter (2026-12-21) cuando el proveedor gratis está saturado para todos.
+  const saturado = {
+    status: 429,
+    error: {
+      message: 'Provider returned error',
+      code: 429,
+      metadata: { raw: 'google/gemma-4-31b-it:free is temporarily rate-limited upstream.', limit_source: 'upstream_provider_shared_pool' },
+    },
+  };
+  const c = await preparar(t, [saturado, saturado, 429, 429]); // el SDK reintenta una vez cada 429
+  const r = await c.decir('a');
+  assert.equal(r.status, 429);
+  assert.match(r.error, /saturados/);
+  assert.match((await c.decir('b')).error, /límite de mensajes/);
+});
+
+test('OpenRouter sin key en el .env: cada persona conecta la suya', async (t) => {
+  const env = {}; // sin ninguna key: OpenRouter y conectar
+  const sinKey = await preparar(t, [], { env });
+  assert.deepEqual(await sinKey.pedir('/api/config'), {
+    status: 200, proveedor: 'openrouter', nombre: 'OpenRouter', modelo: 'nvidia/nemotron-3.5-super-vl:free', conectar: true,
+  });
+  const r = await sinKey.pedir('/api/sesiones', { claseId: 'au-cafe' });
+  assert.equal(r.status, 401);
+  assert.match(r.error, /Conecta tu cuenta/);
+
+  const key = 'sk-or-v1-' + 'a'.repeat(40);
+  const c = await preparar(t, [cumple, 'Bien.'], { env, key });
+  assert.equal((await c.decir('Bonjour')).status, 200);
+  assert.deepEqual(c.llaves, [`Bearer ${key}`]); // la key de la persona llegó a la IA
+  const [turno] = c.recibidas;
+  assert.equal(turno.model, 'nvidia/nemotron-3.5-super-vl:free');
+  assert.ok(turno.models.every((m) => m.endsWith(':free')), 'solo modelos gratis de respaldo');
+  assert.deepEqual(turno.reasoning, { enabled: false });
+  assert.equal((await c.pedir('/api/config')).conectar, true); // la config nunca muestra la key
+});
+
+test('la key del .env manda sobre la de la página, y una key rara se rechaza', async (t) => {
+  const c = await preparar(t, [cumple], { env: { OPENROUTER_API_KEY: 'sk-or-del-env-123456789012' }, key: 'sk-or-de-la-pagina-1234567890' });
+  assert.equal((await c.pedir('/api/config')).conectar, false);
+  await c.decir('Bonjour');
+  assert.deepEqual(c.llaves, ['Bearer sk-or-del-env-123456789012']);
+
+  const rara = await preparar(t, [], { key: 'no vale <script>' });
+  assert.equal((await rara.decir('Bonjour')).status, 400);
 });
 
 test('al llegar al máximo de turnos termina, aunque falle el resumen', async (t) => {

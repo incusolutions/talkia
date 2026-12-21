@@ -1,7 +1,11 @@
 // Contrato HTTP, idéntico en los dos servidores. Cada uno aporta solo su motor:
-//   crearSesion(claseId)  → { sesionId, saludo }
-//   turno(sesionId, texto) → { respuesta, terminado, resumen? }
-//   estado(sesionId)      → { objetivoActual, errores, nivelAyuda, turnos }
+//   ia                              → { proveedor, nombre, modelo, conectar }
+//   crearSesion(claseId, { apiKey }) → { sesionId, saludo }
+//   turno(sesionId, texto, { apiKey }) → { respuesta, terminado, resumen? }
+//   estado(sesionId)                → { objetivoActual, errores, nivelAyuda, turnos, modelo }
+//
+// apiKey llega en la cabecera "Authorization: Bearer …" cuando la persona conectó su
+// cuenta de OpenRouter en la página. Se usa para esa petición: no se guarda ni se registra.
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -9,9 +13,20 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { ErrorClase } from './errores.js';
+import { configurarIA } from './modelo.js';
 
 const esquemaCrear = z.object({ claseId: z.string() });
 const esquemaTurno = z.object({ texto: z.string().trim().min(1).max(500) });
+const esquemaKey = z.string().regex(/^[\w.-]{20,300}$/);
+
+/** La key de la persona, si mandó una. Una cabecera rara se rechaza en vez de reenviarse. */
+function leerKey(req) {
+  const valor = req.get('authorization');
+  if (!valor) return undefined;
+  const key = valor.replace(/^Bearer\s+/i, '');
+  if (!esquemaKey.safeParse(key).success) throw new ErrorClase(400, 'La key enviada no tiene un formato válido');
+  return key;
+}
 
 function validar(esquema, cuerpo, mensaje) {
   const resultado = esquema.safeParse(cuerpo);
@@ -45,9 +60,12 @@ export function crearApp(motor, opciones = {}) {
   );
   app.use(express.json({ limit: '10kb' }));
 
+  // Qué IA usa el servidor y si cada persona debe conectar su cuenta. Nunca la key.
+  app.get('/api/config', (req, res) => res.json(motor.ia));
+
   app.post('/api/sesiones', async (req, res) => {
     const { claseId } = validar(esquemaCrear, req.body, 'Falta claseId');
-    res.status(201).json(await motor.crearSesion(claseId));
+    res.status(201).json(await motor.crearSesion(claseId, { apiKey: leerKey(req) }));
   });
 
   // Un turno a la vez por sesión: dos en paralelo mezclarían el estado.
@@ -61,8 +79,13 @@ export function crearApp(motor, opciones = {}) {
     ocupadas.add(id);
     const inicio = performance.now();
     try {
-      const resultado = await motor.turno(id, texto);
-      registrar(`turno ${Math.round(performance.now() - inicio)} ms${resultado.terminado ? ' (con resumen)' : ''}`);
+      const resultado = await motor.turno(id, texto, { apiKey: leerKey(req) });
+      const { modelo } = await motor.estado(id);
+      registrar(
+        `turno ${Math.round(performance.now() - inicio)} ms` +
+          (modelo ? `, ${modelo}` : '') +
+          (resultado.terminado ? ' (con resumen)' : ''),
+      );
       res.json(resultado);
     } finally {
       ocupadas.delete(id);
@@ -106,13 +129,15 @@ function enteroPositivo(nombre, porDefecto) {
 export function iniciarServidor({ nombre, puerto, crearMotor }) {
   dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    console.error('Falta DEEPSEEK_API_KEY. Copia .env.example a .env y agrega tu key.');
+  let ia;
+  try {
+    ia = configurarIA(process.env);
+  } catch (error) {
+    console.error(`${error.message}. Revisa el .env (ver .env.example).`);
     process.exit(1);
   }
 
-  const motor = crearMotor({ apiKey, maxTurnos: enteroPositivo('MAX_TURNOS', 60) });
+  const motor = crearMotor({ ia, maxTurnos: enteroPositivo('MAX_TURNOS', 60) });
   const app = crearApp(motor, {
     origenWeb: process.env.ORIGEN_WEB || undefined,
     peticionesPorMinuto: enteroPositivo('PETICIONES_POR_MINUTO', 40),
@@ -121,5 +146,9 @@ export function iniciarServidor({ nombre, puerto, crearMotor }) {
   app.listen(puerto, '127.0.0.1', (error) => {
     if (error) throw error;
     console.log(`${nombre} en http://localhost:${puerto}`);
+    console.log(
+      `IA: ${ia.nombre}, modelo ${ia.modelos.join(' → ')}. ` +
+        (ia.conectar ? 'Sin key en el .env: cada persona conecta su cuenta en la página.' : 'Key del .env.'),
+    );
   });
 }

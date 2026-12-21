@@ -87,10 +87,24 @@
         <p class="mision-etiqueta">Tu misión</p>
         <h1 id="mision-titulo"></h1>
         <p id="mision-detalle" class="mision-detalle"></p>
+        <div id="conexion" class="conexion" hidden>
+          <button id="conectar" class="llamar" type="button">Conectar con OpenRouter</button>
+          <p class="conexion-nota">
+            Para hablar con el personaje, talkia usa la IA de tu cuenta de
+            <a href="https://openrouter.ai">OpenRouter</a>. ¿No tienes cuenta? Se crea gratis en
+            el mismo paso, sin tarjeta. Los modelos «:free» dan 50 mensajes al día. Tu key queda
+            guardada solo en este navegador. Algunos modelos gratis pueden guardar las
+            conversaciones para entrenarse.
+          </p>
+        </div>
         <button id="empezar" class="llamar" type="button">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l1.5 4.5-2 1.5a11 11 0 0 0 6 6l1.5-2 4.5 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></svg>
           <span>Empezar llamada</span>
         </button>
+        <p id="conectado" class="conectado" hidden>
+          Usas tu cuenta de OpenRouter.
+          <button id="desconectar" class="enlace" type="button">Desconectar</button>
+        </p>
       </section>
 
       <section id="final" class="final" aria-labelledby="final-titulo" hidden>

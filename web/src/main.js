@@ -2,8 +2,9 @@ import '@fontsource-variable/cabin';
 import '@fontsource/kalam/400.css';
 import './estilos.css';
 import { IDIOMAS } from '@talkia/shared/idiomas';
-import { SERVIDORES, crearSesion, enviarTurno, verEstado } from './api.js';
+import { SERVIDORES, crearSesion, enviarTurno, usarClave, verConfig, verEstado } from './api.js';
 import { crearOido } from './oido.js';
+import { conectar, leerClave, olvidarClave, terminarConexion } from './openrouter.js';
 import { crearVoz, pareceEspanol } from './voz.js';
 
 // Las mismas fichas que usa el servidor: una clase nueva aparece sola.
@@ -15,11 +16,12 @@ const ui = Object.fromEntries(
     'sub-alumno', 'sub-texto', 'oir', 'yo', 'dispositivos', 'microfonos', 'campo-altavoz', 'altavoces', 'controles',
     'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-titulo',
     'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'campo-clase', 'clase', 'cuenta',
-    'objetivos', 'mensajes', 'servidor', 'datos'].map((id) => [id, $(id)]),
+    'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'conectado', 'desconectar'].map((id) => [id, $(id)]),
 );
 
 let ficha = CLASES[0];
 let servidor = SERVIDORES[0].url;
+let ia; // lo que dice /api/config: { proveedor, nombre, modelo, conectar }
 let medidas = {}; // { estado, msOido, msTurno, msVoz } para el panel de depuración
 let ocupada = false; // hay una petición en curso
 let oidoPendiente = ''; // lo que el alumno dijo mientras tanto
@@ -115,6 +117,7 @@ function pintarDatos(cambios) {
     'Objetivo actual': estado.objetivoActual ?? 'ninguno, todos cumplidos',
     'Nivel de ayuda': estado.nivelAyuda,
     Turnos: estado.turnos,
+    ...(estado.modelo && { 'Modelo de IA': estado.modelo }),
     ...(msOido && { 'Voz a texto': `${msOido} ms` }),
     ...(msTurno && { 'Espera de la respuesta': `${msTurno} ms` }),
     ...(msVoz && { 'Espera de la voz': `${msVoz} ms` }),
@@ -157,6 +160,30 @@ function mostrarProfesor(texto) {
   pintarSubtitulos();
   transcribir(profesor().nombre, texto, espanol ? 'es' : ficha.idioma);
   voz.hablar(texto);
+}
+
+/** Con OpenRouter sin key en el servidor, la persona conecta su cuenta antes de llamar. */
+function pintarConexion() {
+  const falta = Boolean(ia?.conectar && !leerClave());
+  ui.conexion.hidden = !falta;
+  ui.empezar.hidden = falta;
+  ui.conectado.hidden = !(ia?.conectar && leerClave());
+}
+
+async function cargarConfig() {
+  try {
+    ia = await verConfig(servidor);
+  } catch {
+    ia = undefined; // servidor apagado: el error se verá al empezar
+  }
+  pintarConexion();
+}
+
+/** La IA rechazó la key (revocada o vencida): se olvida y vuelve el botón de conectar. */
+function soltarClave() {
+  olvidarClave();
+  usarClave('');
+  pintarConexion();
 }
 
 function avisar(mensaje) {
@@ -219,6 +246,7 @@ async function empezar() {
     if (ui.microfono.ariaPressed === 'true') encenderMicrofono();
     await actualizarEstado();
   } catch (error) {
+    if (error.status === 401) soltarClave();
     avisar(error.message);
   } finally {
     ocupar(false);
@@ -253,7 +281,8 @@ async function decir(texto) {
     ui['sub-alumno'].hidden = true;
     mostrarUltimo();
     avisar(error.message);
-    if (error.status === 404 || error.status === 409) return colgar(error.message); // hay que empezar otra
+    if (error.status === 401) soltarClave();
+    if ([401, 404, 409].includes(error.status)) return colgar(error.message); // hay que empezar otra
     ui.texto.value = texto;
     abrirTeclado(true);
   } finally {
@@ -389,6 +418,7 @@ ui.clase.addEventListener('change', () => {
 ui.servidor.addEventListener('change', () => {
   servidor = ui.servidor.value; // las sesiones no se comparten entre servidores
   pintarSala();
+  cargarConfig();
 });
 ui.microfonos.addEventListener('change', () => localStorage.setItem('microfono', ui.microfonos.value));
 ui.altavoces.addEventListener('change', () => {
@@ -420,6 +450,8 @@ ui.oir.addEventListener('click', () => {
   voz.hablar(ultimo);
 });
 ui.colgar.addEventListener('click', () => colgar());
+ui.conectar.addEventListener('click', () => conectar());
+ui.desconectar.addEventListener('click', soltarClave);
 ui.empezar.addEventListener('click', empezar);
 ui.repetir.addEventListener('click', empezar);
 ui.formulario.addEventListener('submit', (evento) => {
@@ -442,3 +474,9 @@ for (const pestana of document.querySelectorAll('[role="tab"]')) {
 
 listarDispositivos();
 pintarSala();
+usarClave(leerClave());
+terminarConexion().then((mensaje) => {
+  usarClave(leerClave());
+  if (mensaje) avisar(mensaje);
+  return cargarConfig();
+});
