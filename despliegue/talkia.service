@@ -1,0 +1,25 @@
+# Servicio de systemd: deja el servidor de talkia siempre prendido y lo
+# vuelve a arrancar si se cae o si se reinicia el VPS.
+# Copiar a /etc/systemd/system/talkia.service
+[Unit]
+Description=talkia (servidor de la API)
+After=network.target
+
+[Service]
+Type=simple
+User=talkia
+WorkingDirectory=/opt/talkia
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server-simple/src/index.js
+Restart=on-failure
+RestartSec=5
+
+# Protecciones: el servicio no puede tocar nada fuera de su carpeta.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/talkia
+
+[Install]
+WantedBy=multi-user.target

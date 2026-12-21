@@ -19,8 +19,8 @@ const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries(
   ['app', 'pantalla', 'nombre-profesor', 'papel-profesor', 'reloj', 'estado', 'avatar', 'inicial', 'subtitulos',
     'sub-alumno', 'sub-texto', 'oir', 'yo', 'dispositivos', 'microfonos', 'campo-altavoz', 'altavoces', 'controles',
-    'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-titulo',
-    'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'campo-clase', 'clase', 'cuenta',
+    'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-cabecera', 'mision-titulo',
+    'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'panel', 'situaciones', 'galeria', 'cuenta',
     'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'ia-info', 'ia-texto', 'desconectar', 'crear',
     'mis-acciones', 'nueva-situacion', 'editar-situacion', 'borrar-situacion', 'confirmar-borrar', 'confirmar-texto',
     'si-borrar', 'no-borrar', 'mis-archivo', 'exportar', 'archivo-importar', 'mis-aviso'].map((id) => [id, $(id)]),
@@ -58,10 +58,10 @@ function profesor() {
 function ponerFase(fase) {
   ui.app.dataset.fase = fase;
   const enLlamada = fase === 'llamada';
-  ui.mision.hidden = fase !== 'sala';
+  ui.mision.hidden = ui['mision-cabecera'].hidden = fase !== 'sala';
   ui.crear.hidden = fase !== 'crear';
-  ui.pantalla.parentElement.hidden = fase === 'crear'; // el creador ocupa el lugar de la pantalla
-  ui['mis-acciones'].hidden = ui['mis-archivo'].hidden = fase !== 'sala';
+  ui.pantalla.parentElement.hidden = ui.panel.hidden = fase === 'crear'; // el creador ocupa su lugar
+  ui.situaciones.hidden = fase === 'llamada' || fase === 'crear'; // en la llamada no se cambia de situación
   ui['mis-aviso'].hidden = true;
   ui['confirmar-borrar'].hidden = true;
   ui.final.hidden = fase !== 'final';
@@ -70,7 +70,6 @@ function ponerFase(fase) {
   ui.reloj.hidden = fase === 'sala';
   ui.reloj.classList.toggle('terminada', fase === 'final');
   ui.formulario.hidden = !enLlamada || ui['con-teclado'].ariaPressed !== 'true';
-  ui['campo-clase'].hidden = fase !== 'sala' || todas().length < 2;
   pintarSubtitulos();
   if (!enLlamada) {
     clearInterval(reloj);
@@ -190,8 +189,10 @@ function pintarIA(modeloUsado) {
   ui.desconectar.hidden = !conectada;
   if (!ia) return;
   const modelo = nombreModelo(modeloUsado ?? ia.modelo);
-  const cuenta = conectada ? 'con tu cuenta' : 'con la key del servidor';
-  ui['ia-texto'].textContent = `IA: ${ia.nombre}, ${modeloUsado ? 'respondió' : 'modelo'} ${modelo}, ${cuenta}.`;
+  const cuenta = conectada ? 'tu cuenta' : 'key del servidor';
+  // Corto en la barra; la frase completa al pasar el mouse
+  ui['ia-texto'].textContent = `${ia.nombre}: ${modelo}, ${cuenta}`;
+  ui['ia-info'].title = `IA: ${ia.nombre}, ${modeloUsado ? 'respondió' : 'modelo'} ${modelo}, ${conectada ? 'con tu cuenta' : 'con la key del servidor'}.`;
 }
 
 async function cargarConfig() {
@@ -240,7 +241,7 @@ async function actualizarEstado(texto, msTurno) {
   try {
     estado = await verEstado(servidor, sesion.id);
   } catch {
-    return; // solo existe en desarrollo: la clase funciona igual sin él
+    return; // si falla, la clase sigue: solo no se marcan los objetivos en este turno
   }
   const antes = sesion.cumplidos;
   sesion.cumplidos =
@@ -433,16 +434,24 @@ async function listarDispositivos() {
 // ---------- Eventos ----------
 
 /** Llena "Otra clase": primero las de ejemplo y después las tuyas. */
+/** La galería de situaciones: primero "Crear una situación", después las tuyas y las de ejemplo. */
 function llenarClases() {
-  const opcion = (c) => new Option(`${c.titulo} (${IDIOMAS[c.idioma].nombre}, ${c.nivel})`, c.id);
-  const grupo = (etiqueta, lista) => {
-    const g = document.createElement('optgroup');
-    g.label = etiqueta;
-    g.append(...lista.map(opcion));
-    return g;
+  const tarjeta = (c) => {
+    const boton = crear('button', 'situacion');
+    boton.type = 'button';
+    boton.dataset.id = c.id;
+    boton.ariaPressed = String(c.id === ficha.id);
+    const etiquetas = crear('span', 'situacion-etiquetas');
+    const idioma = IDIOMAS[c.idioma].nombre;
+    etiquetas.append(crear('span', 'etiqueta', idioma[0].toUpperCase() + idioma.slice(1)), crear('span', 'etiqueta', c.nivel));
+    if (esPropia(c)) etiquetas.append(crear('span', 'etiqueta tuya', 'Tuya'));
+    const papel = c.rol_profesor.split(/[.,]/)[0].trim();
+    boton.append(etiquetas, crear('strong', '', c.titulo, c.idioma), crear('span', 'situacion-sub', c.nombre_profesor ? `con ${c.nombre_profesor}` : papel));
+    const li = crear('li');
+    li.append(boton);
+    return li;
   };
-  ui.clase.replaceChildren(grupo('De ejemplo', EJEMPLOS), ...(propias.length ? [grupo('Tuyas', propias)] : []));
-  ui.clase.value = ficha.id;
+  ui.galeria.replaceChildren(ui['nueva-situacion'].parentElement, ...[...propias].reverse().map(tarjeta), ...EJEMPLOS.map(tarjeta));
   // Solo las tuyas se editan o borran; las de ejemplo son archivos de /clases.
   ui['editar-situacion'].hidden = ui['borrar-situacion'].hidden = !esPropia(ficha);
   ui.exportar.hidden = !propias.length; // no hay nada que exportar
@@ -475,8 +484,9 @@ const creador = crearCreador({
 llenarClases();
 ui.servidor.append(...SERVIDORES.map((s) => new Option(s.nombre, s.url)));
 
-ui.clase.addEventListener('change', () => {
-  elegir(todas().find((c) => c.id === ui.clase.value));
+ui.galeria.addEventListener('click', (evento) => {
+  const elegida = todas().find((c) => c.id === evento.target.closest('.situacion')?.dataset.id);
+  if (elegida && elegida.id !== ficha.id) elegir(elegida);
 });
 ui.servidor.addEventListener('change', () => {
   servidor = ui.servidor.value; // las sesiones no se comparten entre servidores

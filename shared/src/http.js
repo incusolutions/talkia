@@ -41,12 +41,14 @@ export function crearApp(motor, opciones = {}) {
   const {
     origenWeb = 'http://localhost:5173',
     peticionesPorMinuto = 40,
-    desarrollo = false,
     registrar = console.log,
   } = opciones;
 
   const app = express();
   app.disable('x-powered-by');
+  // Detrás de Nginx todas las peticiones llegan desde 127.0.0.1; la IP real viene en
+  // X-Forwarded-For. Solo se cree esa cabecera si la puso alguien de la misma máquina.
+  app.set('trust proxy', 'loopback');
   app.use(cors({ origin: origenWeb }));
 
   // Cuenta solo lo que crea sesiones o gasta tokens, no las consultas de estado.
@@ -109,11 +111,11 @@ export function crearApp(motor, opciones = {}) {
     }
   });
 
-  if (desarrollo) {
-    app.get('/api/sesiones/:id/estado', async (req, res) => {
-      res.json(await motor.estado(req.params.id));
-    });
-  }
+  // La página lo usa para marcar los objetivos cumplidos. Solo lo puede pedir quien
+  // conoce el id de la sesión (un UUID aleatorio que se le dio al crearla).
+  app.get('/api/sesiones/:id/estado', async (req, res) => {
+    res.json(await motor.estado(req.params.id));
+  });
 
   app.use((req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 
@@ -158,8 +160,8 @@ export function iniciarServidor({ nombre, puerto, crearMotor }) {
   const app = crearApp(motor, {
     origenWeb: process.env.ORIGEN_WEB || undefined,
     peticionesPorMinuto: enteroPositivo('PETICIONES_POR_MINUTO', 40),
-    desarrollo: process.env.NODE_ENV !== 'production',
   });
+  puerto = enteroPositivo('PUERTO', puerto); // por si el VPS ya usa el 3001
   app.listen(puerto, '127.0.0.1', (error) => {
     if (error) throw error;
     console.log(`${nombre} en http://localhost:${puerto}`);

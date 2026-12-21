@@ -50,7 +50,6 @@ async function preparar(t, respuestas, { motor = {}, app = {}, env = { DEEPSEEK_
   const url = await escuchar(
     t,
     crearApp(crearMotor({ ia: configurarIA({ ...env, IA_URL: baseURL }), ...motor }), {
-      desarrollo: true,
       registrar() {},
       ...app,
     }),
@@ -229,9 +228,9 @@ test('peticiones no válidas', async (t) => {
   assert.equal(c.recibidas.length, 0);
 });
 
-test('limita peticiones por IP y oculta el estado en producción', async (t) => {
-  const c = await preparar(t, [], { app: { peticionesPorMinuto: 2, desarrollo: false } });
-  assert.equal((await c.estado()).status, 404);
+test('limita peticiones por IP', async (t) => {
+  const c = await preparar(t, [], { app: { peticionesPorMinuto: 2 } });
+  assert.equal((await c.estado()).status, 200); // consultar el estado no cuenta
   assert.equal((await c.decir('')).status, 400);
   assert.equal((await c.decir('')).status, 429);
 });
@@ -295,4 +294,20 @@ test('rechaza pedidos y fichas no válidos', async (t) => {
   assert.equal(mala.status, 400);
   assert.match(mala.error, /La situación tiene errores/);
   assert.equal(c.recibidas.length, 0);
+});
+
+test('detrás de Nginx, el límite cuenta a cada persona por su IP real', async (t) => {
+  const motor = crearMotor({ ia: configurarIA({ DEEPSEEK_API_KEY: 'prueba' }) });
+  const url = await escuchar(t, crearApp(motor, { registrar() {}, peticionesPorMinuto: 2 }));
+  // Crear una sesión no llama a la IA; solo cuenta para el límite (cuentan los POST).
+  const crear = (ip) =>
+    fetch(`${url}/api/sesiones`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-Forwarded-For': ip },
+      body: JSON.stringify({ claseId: 'au-cafe' }),
+    }).then((r) => r.status);
+  assert.equal(await crear('203.0.113.1'), 201);
+  assert.equal(await crear('203.0.113.1'), 201);
+  assert.equal(await crear('203.0.113.1'), 429); // la misma persona se pasó
+  assert.equal(await crear('203.0.113.2'), 201); // otra persona no se ve afectada
 });

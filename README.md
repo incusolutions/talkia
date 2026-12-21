@@ -10,8 +10,7 @@ IA arma el personaje, el saludo, los objetivos y el vocabulario. Trae dos situac
 de ejemplo: pedir en un café de París (francés) y comprar un boleto en el metro de
 Londres (inglés).
 
-> En construcción: falta un administrador para editar, borrar y compartir tus
-> situaciones, y la demo en línea.
+> En construcción: falta la demo en línea.
 
 ## Cómo funciona
 
@@ -70,6 +69,12 @@ saturado. Puedes cambiarlos con `MODELO=` (ver `.env.example`).
   la misma pantalla.
 - **Como archivo:** cada situación de ejemplo es un JSON en `clases/` (mira
   `clases/au-cafe.json`). Un archivo nuevo ahí aparece en la lista sin tocar código.
+
+## Subirlo a un servidor
+
+[`DESPLEGAR.md`](DESPLEGAR.md) explica cómo ponerlo en un VPS con Nginx y HTTPS gratis.
+En un servidor público, deja el `.env` sin keys: cada visitante conecta su propia cuenta
+de OpenRouter.
 
 ## Créditos y licencias
 

@@ -1,9 +1,13 @@
 // Cliente del contrato HTTP. Sirve para cualquiera de las dos versiones del servidor.
 
-export const SERVIDORES = [
-  { nombre: 'server-simple', url: 'http://localhost:3001' },
-  { nombre: 'server-langgraph', url: 'http://localhost:3002' },
-];
+// En desarrollo, Vite (5173) y el servidor (3001) son direcciones distintas. Ya compilada
+// (npm run build), la página vive en la misma dirección que la API: Nginx manda /api al servidor.
+export const SERVIDORES = import.meta.env.PROD
+  ? [{ nombre: 'este sitio', url: '' }]
+  : [
+      { nombre: 'server-simple', url: 'http://localhost:3001' },
+      { nombre: 'server-langgraph', url: 'http://localhost:3002' },
+    ];
 const urlPropia = import.meta.env.VITE_API_URL;
 if (urlPropia) SERVIDORES.unshift({ nombre: urlPropia, url: urlPropia.replace(/\/$/, '') });
 
