@@ -1,5 +1,5 @@
-// Voz del mesero con Piper, en un hilo aparte para que la página no se congele.
-// Recibe: { tipo: 'cargar' } | { tipo: 'decir', id, frases } | { tipo: 'callar' }
+// Voz del personaje con Piper, en un hilo aparte para que la página no se congele.
+// Recibe: { tipo: 'cargar', idioma } | { tipo: 'decir', id, frases } | { tipo: 'callar' }
 // Envía:  progreso | lista | audio | fallo
 //
 // Piper trabaja en dos pasos:
@@ -9,17 +9,16 @@ import * as ort from 'onnxruntime-web/wasm'; // solo procesador: más liviano
 import crearFonemizador from '@diffusionstudio/piper-wasm/build/piper_phonemize.js';
 import urlWasmFonemas from '@diffusionstudio/piper-wasm/build/piper_phonemize.wasm?url';
 import urlDatosFonemas from '@diffusionstudio/piper-wasm/build/piper_phonemize.data?url';
+import { IDIOMAS } from '@talkia/shared/idiomas';
+import { FRASES_POR_FONEMIZADOR, unirVocales } from './fonemas.js';
 import { ARCHIVOS_ONNX } from './oido.js';
 
-// Voz "siwis" (mujer, francés de Francia), calidad media: ~63 MB.
-// Versión fija del repositorio, para que la voz no cambie sola.
-const VOZ =
-  'https://huggingface.co/rhasspy/piper-voices/resolve/fec14c5593f04daee96577858146fbe02efa85b3/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx';
 const CACHE = 'voz-piper-v1';
 // Más de 1 alarga los sonidos: 1,1 ≈ 10 % más lento, para nivel A1.
 const LENTITUD = 1.1;
 
 let fonemizador;
+let usos = 0; // frases que lleva el fonemizador actual (ver FRASES_POR_FONEMIZADOR)
 let resultado; // lo que el fonemizador imprime en cada llamada
 let sesion;
 let ajustes; // la configuración que acompaña a la voz (.onnx.json)
@@ -50,21 +49,33 @@ async function descargar(url, alAvanzar) {
   return datos;
 }
 
+const crearFonemizadorNuevo = () =>
+  crearFonemizador({
+    print: (linea) => (resultado = JSON.parse(linea).phoneme_ids),
+    printErr: (mensaje) => console.warn('Fonemas:', mensaje),
+    locateFile: (archivo) => (archivo.endsWith('.wasm') ? urlWasmFonemas : urlDatosFonemas),
+  });
+
 /** Paso 1: texto → números de fonemas que entiende el modelo. */
-function fonemas(texto) {
+async function fonemas(texto) {
+  if (usos >= FRASES_POR_FONEMIZADOR) {
+    fonemizador = await crearFonemizadorNuevo();
+    usos = 0;
+  }
+  usos++;
   resultado = undefined;
   fonemizador.callMain([
-    '-l', ajustes.espeak.voice, // 'fr'
+    '-l', ajustes.espeak.voice, // 'fr', 'en-us'…
     '--input', JSON.stringify([{ text: texto }]),
     '--espeak_data', '/espeak-ng-data',
   ]);
   if (!resultado) throw new Error(`No se pudo pasar a fonemas: ${texto}`);
-  return resultado;
+  return unirVocales(resultado, ajustes);
 }
 
 /** Paso 2: fonemas → audio (Float32Array). */
 async function generar(texto) {
-  const ids = fonemas(texto);
+  const ids = await fonemas(texto);
   const { noise_scale, length_scale, noise_w } = ajustes.inference;
   const { output } = await sesion.run({
     input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
@@ -74,21 +85,19 @@ async function generar(texto) {
   return output.data;
 }
 
-async function cargar() {
+async function cargar(idioma) {
+  const { voz, prueba } = IDIOMAS[idioma];
   ort.env.wasm.wasmPaths = ARCHIVOS_ONNX;
   const [modelo, json] = await Promise.all([
-    descargar(VOZ, (parte) => postMessage({ tipo: 'progreso', parte })),
-    descargar(`${VOZ}.json`),
+    descargar(voz, (parte) => postMessage({ tipo: 'progreso', parte })),
+    descargar(`${voz}.json`),
   ]);
   ajustes = JSON.parse(new TextDecoder().decode(json));
-  fonemizador = await crearFonemizador({
-    print: (linea) => (resultado = JSON.parse(linea).phoneme_ids),
-    printErr: (mensaje) => console.warn('Fonemas:', mensaje),
-    locateFile: (archivo) => (archivo.endsWith('.wasm') ? urlWasmFonemas : urlDatosFonemas),
-  });
+  fonemizador = await crearFonemizadorNuevo();
+  usos = 0;
   // Corre en el procesador: es rápido (~0,5 s por frase en un Mac M1) y no depende de la GPU.
   sesion = await ort.InferenceSession.create(modelo, { executionProviders: ['wasm'] });
-  await generar('Bonjour.'); // la primera frase es lenta: se gasta aquí
+  await generar(prueba); // la primera frase es lenta: se gasta aquí
 }
 
 async function decir({ id, frases }) {
@@ -102,7 +111,7 @@ async function decir({ id, frases }) {
 
 onmessage = ({ data }) => {
   if (data.tipo === 'cargar') {
-    cola = cargar().then(
+    cola = cargar(data.idioma).then(
       () => postMessage({ tipo: 'lista' }),
       (error) => postMessage({ tipo: 'fallo', mensaje: String(error) }),
     );

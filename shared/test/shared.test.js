@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import {
   ClaseNoEncontrada,
+  IDIOMAS,
   cargarFicha,
   esquemaRespuesta,
   leerRespuesta,
@@ -13,6 +14,7 @@ import {
   mensajesResumen,
   mensajesTurno,
   promptTurno,
+  respuestaRespaldo,
 } from '../src/index.js';
 
 const cafe = await cargarFicha('au-cafe');
@@ -45,6 +47,7 @@ test('una ficha con errores dice cuál es el problema', async (t) => {
     [{ ...cafe, vocabulari: [] }, /vocabulari/],
     [{ ...cafe, objetivos: [cafe.objetivos[0], cafe.objetivos[0]] }, /mismo id/],
     [{ ...cafe, id: 'otra' }, /deben coincidir/],
+    [{ ...cafe, idioma: 'de' }, /idioma/],
   ];
   for (const [contenido, mensaje] of casos) {
     const carpeta = await conFicha(t, 'prueba.json', contenido);
@@ -115,4 +118,15 @@ test('el resumen incluye errores y conversación', () => {
   assert.match(con, /- usar je voudrais/);
   assert.match(con, /Alumno: Je veux un café/);
   assert.match(mensajesResumen({ ficha: cafe, historial, errores: [] })[1].content, /\(ninguno\)/);
+});
+
+test('el idioma de la ficha cambia el idioma del personaje y del resumen', async () => {
+  const metro = await cargarFicha('london-tube');
+  const fijo = mensajesTurno({ ficha: metro, indiceObjetivo: 0, historial: [], texto: 'Hello' })[0].content;
+  assert.match(fijo, /practicar inglés hablado/);
+  assert.match(fijo, /You can say: …/);
+  assert.doesNotMatch(fijo, /francés|baguette/);
+  assert.match(mensajesResumen({ ficha: metro, historial: [], errores: [] })[0].content, /profesor de inglés/);
+  assert.match(mensajesTurno({ ficha: cafe, indiceObjetivo: 0, historial: [], texto: 'x' })[0].content, /practicar francés hablado/);
+  assert.equal(respuestaRespaldo(metro), IDIOMAS.en.respaldo);
 });

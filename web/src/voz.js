@@ -1,8 +1,8 @@
 // Voz del profesor: pide el audio al worker y lo reproduce frase por frase.
 
 /**
- * La voz es francesa: leería mal la ayuda en español (nivel 3), que queda solo escrita.
- * Solo cuenta palabras y acentos que el francés no usa ("la", "que" o "en" existen en los dos).
+ * La voz es francesa o inglesa: leería mal la ayuda en español (nivel 3), que queda solo escrita.
+ * Solo cuenta palabras y acentos que el francés y el inglés no usan ("la", "que" o "en" existen en francés).
  */
 export function pareceEspanol(texto) {
   const comunes =
@@ -11,9 +11,9 @@ export function pareceEspanol(texto) {
 }
 
 /** Divide en frases para que la primera suene antes, uniendo las muy cortas. */
-export function partirEnFrases(texto) {
+export function partirEnFrases(texto, idioma = 'fr') {
   const frases = [];
-  for (const { segment } of new Intl.Segmenter('fr', { granularity: 'sentence' }).segment(texto)) {
+  for (const { segment } of new Intl.Segmenter(idioma, { granularity: 'sentence' }).segment(texto)) {
     if (frases.length && frases.at(-1).length < 25) frases[frases.length - 1] += segment;
     else frases.push(segment);
   }
@@ -34,6 +34,7 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
   let pendiente; // lo último que se quiso decir mientras la voz cargaba
   let finAnterior = 0;
   let salida = ''; // altavoz elegido; '' es el predeterminado
+  let idioma; // el de la voz cargada o cargándose
   const sonando = new Set();
 
   function recibir({ data }) {
@@ -77,18 +78,25 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
     pedidoEn = undefined;
   }
 
-  /** Llamar desde un clic: el navegador no deja sonar audio sin acción del usuario. */
-  function preparar() {
+  /**
+   * Llamar desde un clic: el navegador no deja sonar audio sin acción del usuario.
+   * idioma: 'fr' | 'en'. Si cambia, se carga la otra voz (la anterior queda guardada en el navegador).
+   */
+  function preparar(nuevoIdioma) {
     if (!contexto) {
       contexto = new AudioContext();
       if (salida) cambiarSalida(salida);
     }
     contexto.resume();
-    if (worker) return;
+    if (worker && nuevoIdioma === idioma) return;
+    callar();
+    worker?.terminate();
+    lista = false;
+    idioma = nuevoIdioma;
     worker = new Worker(new URL('./voz.worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = recibir;
     worker.onerror = (evento) => fallar(evento.message);
-    worker.postMessage({ tipo: 'cargar' });
+    worker.postMessage({ tipo: 'cargar', idioma });
     alCambiar({ estado: 'cargando' });
   }
 
@@ -111,7 +119,7 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
       return;
     }
     pedidoEn = performance.now();
-    worker.postMessage({ tipo: 'decir', id: pedido, frases: partirEnFrases(texto) });
+    worker.postMessage({ tipo: 'decir', id: pedido, frases: partirEnFrases(texto, idioma) });
   }
 
   /** Elige el altavoz o los audífonos. Solo en navegadores que lo permiten (Chrome, Edge). */

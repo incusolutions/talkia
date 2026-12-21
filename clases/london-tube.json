@@ -1,0 +1,18 @@
+{
+  "id": "london-tube",
+  "titulo": "Buying a ticket on the Tube",
+  "idioma": "en",
+  "nivel": "A1",
+  "nombre_profesor": "Tom",
+  "rol_profesor": "Empleado de la taquilla del metro de Londres (estación Victoria), amable y paciente. Habla despacio, con frases cortas y palabras simples.",
+  "rol_alumno": "Turista que quiere ir al Museo Británico",
+  "saludo_inicial": "Hello! Welcome to Victoria station. How can I help you?",
+  "objetivos": [
+    { "id": "saludar", "meta": "Saludar al empleado", "frases": ["Hello", "Good morning"] },
+    { "id": "boleto", "meta": "Pedir un boleto a una estación", "frases": ["A ticket to Holborn, please", "I'd like a single to Holborn"] },
+    { "id": "precio", "meta": "Preguntar el precio", "frases": ["How much is it?", "How much does it cost?"] },
+    { "id": "linea", "meta": "Preguntar qué línea o andén tomar", "frases": ["Which line do I take?", "Which platform is it?"] },
+    { "id": "despedida", "meta": "Dar las gracias y despedirse", "frases": ["Thank you very much", "Thanks, bye!"] }
+  ],
+  "vocabulario": ["a ticket", "a single", "a return", "platform", "line", "change at…", "How much…?", "thank you"]
+}

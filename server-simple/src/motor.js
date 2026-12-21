@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ClaseTerminada,
-  RESPUESTA_RESPALDO,
+  respuestaRespaldo,
   SesionNoEncontrada,
   cargarFicha,
   mensajesResumen,
@@ -77,7 +77,7 @@ export function crearMotor({ apiKey, baseURL, maxTurnos = 60 }) {
           sesion.nivelAyuda = datos.nivel_ayuda;
         }
       }
-      const respuesta = datos?.respuesta ?? RESPUESTA_RESPALDO;
+      const respuesta = datos?.respuesta ?? respuestaRespaldo(sesion.ficha);
 
       sesion.terminado =
         sesion.indiceObjetivo >= sesion.ficha.objetivos.length || sesion.turnos >= maxTurnos;

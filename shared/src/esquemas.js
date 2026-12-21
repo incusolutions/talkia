@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CODIGOS_IDIOMA } from './idiomas.js';
 
 const texto = z.string().trim().min(1);
 
@@ -17,6 +18,8 @@ export const esquemaObjetivo = z.strictObject({
 export const esquemaFicha = z.strictObject({
   id: esquemaId,
   titulo: texto,
+  // Idioma que se practica: decide la voz, el reconocimiento y en qué habla el personaje.
+  idioma: z.enum(CODIGOS_IDIOMA),
   nivel: z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']),
   rol_profesor: texto,
   // Opcional: el nombre con que aparece en la llamada y con que se presenta si se lo preguntan.

@@ -27,6 +27,7 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
   let vad; // { flujo, detector } mientras escucha
   let intento = 0; // cambia al encender o apagar; descarta lo que llegue de antes
   let porTranscribir = 0;
+  let idioma = 'fr'; // el que se practica: Earshot acierta más si lo sabe
 
   function cargarModelo() {
     carga ??= new Promise((resolver, rechazar) => {
@@ -75,7 +76,7 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
       onSpeechEnd: (audio) => {
         porTranscribir++;
         alCambiar({ estado: 'entendiendo' });
-        worker.postMessage({ tipo: 'transcribir', audio }, [audio.buffer]);
+        worker.postMessage({ tipo: 'transcribir', audio, idioma }, [audio.buffer]);
       },
     });
   }
@@ -87,7 +88,8 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
   }
 
   /** Pide permiso, carga lo necesario y empieza a escuchar. Llamar desde un clic. */
-  async function encender({ microfono } = {}) {
+  async function encender({ microfono, idioma: practica = 'fr' } = {}) {
+    idioma = practica;
     const mio = ++intento;
     const nuevo = {};
     cargando = true;

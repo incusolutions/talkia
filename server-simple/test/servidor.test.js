@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import http from 'node:http';
 import { test } from 'node:test';
-import { RESPUESTA_RESPALDO } from '@talkia/shared';
+import { IDIOMAS } from '@talkia/shared';
 import { crearApp } from '@talkia/shared/http';
 import { crearMotor } from '../src/motor.js';
 
@@ -108,7 +108,7 @@ test('reintenta una vez si el JSON viene vacío o mal', async (t) => {
 
 test('si el JSON falla dos veces usa la frase de respaldo y no avanza', async (t) => {
   const c = await preparar(t, ['mal', 'mal', cumple]);
-  assert.equal((await c.decir('Bonjour')).respuesta, RESPUESTA_RESPALDO);
+  assert.equal((await c.decir('Bonjour')).respuesta, IDIOMAS.fr.respaldo);
   assert.equal((await c.estado()).objetivoActual, 'saludar');
   await c.decir('Bonjour');
   assert.equal(c.recibidas.at(-1).messages.filter((m) => m.role === 'user').length, 1);

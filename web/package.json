@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "^1.0.0",
+    "@talkia/shared": "*",
     "@fontsource-variable/cabin": "^5.3.1",
     "@fontsource/kalam": "^5.3.1",
     "@ricky0123/vad-web": "^0.0.31",

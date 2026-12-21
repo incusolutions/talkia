@@ -1,6 +1,7 @@
 import '@fontsource-variable/cabin';
 import '@fontsource/kalam/400.css';
 import './estilos.css';
+import { IDIOMAS } from '@talkia/shared/idiomas';
 import { SERVIDORES, crearSesion, enviarTurno, verEstado } from './api.js';
 import { crearOido } from './oido.js';
 import { crearVoz, pareceEspanol } from './voz.js';
@@ -23,7 +24,7 @@ let medidas = {}; // { estado, msOido, msTurno, msVoz } para el panel de depurac
 let ocupada = false; // hay una petición en curso
 let oidoPendiente = ''; // lo que el alumno dijo mientras tanto
 let sesion; // { id, cumplidos, frases: lo que dijo el alumno al lograr cada objetivo }
-let ultimo = ''; // lo último que dijo el mesero, para "Oír de nuevo"
+let ultimo = ''; // lo último que dijo el personaje, para "Oír de nuevo"
 let avisos = { voz: '', oido: '' }; // lo que se muestra en la etiqueta de estado
 let reloj; // intervalo del contador de la llamada
 
@@ -71,9 +72,12 @@ function pintarSala() {
   ui.inicial.textContent = inicial;
   ui.titulo.textContent = ficha.titulo;
   ui.nivel.textContent = ficha.nivel;
-  ui['mision-titulo'].textContent = `Llama a ${nombre} y logra ${total} ${total === 1 ? 'objetivo' : 'objetivos'} en francés`;
+  const idioma = IDIOMAS[ficha.idioma].nombre;
+  ui['mision-titulo'].textContent = `Llama a ${nombre} y logra ${total} ${total === 1 ? 'objetivo' : 'objetivos'} en ${idioma}`;
+  ui.texto.placeholder = `Escribe en ${idioma}`;
+  ui.texto.labels[0].textContent = `Tu respuesta en ${idioma}`;
   ui['mision-detalle'].textContent =
-    `Tu papel: ${ficha.rol_alumno.toLowerCase()}. Habla con naturalidad; si te trabas, dilo en español y te ayudará.`;
+    `Tu papel: ${ficha.rol_alumno[0].toLowerCase()}${ficha.rol_alumno.slice(1)}. Habla con naturalidad; si te trabas, dilo en español y te ayudará.`;
   sesion = undefined;
   voz.callar();
   oido.apagar();
@@ -97,7 +101,7 @@ function pintarObjetivos(desde = Infinity) {
       li.dataset.numero = i + 1;
       if (sesion && i === cumplidos) li.setAttribute('aria-current', 'step');
       li.append(crear('span', 'meta', meta));
-      if (i < cumplidos) li.append(crear('span', i >= desde ? 'frase nueva' : 'frase', frases[i], 'fr'));
+      if (i < cumplidos) li.append(crear('span', i >= desde ? 'frase nueva' : 'frase', frases[i], ficha.idioma));
       return li;
     }),
   );
@@ -141,17 +145,17 @@ function transcribir(quien, texto, idioma) {
   return linea;
 }
 
-/** Lo que dice el mesero: va a los subtítulos, a la transcripción y a la voz. */
+/** Lo que dice el personaje: va a los subtítulos, a la transcripción y a la voz. */
 function mostrarProfesor(texto) {
   const espanol = pareceEspanol(texto);
   ultimo = texto;
   ui['sub-texto'].textContent = texto;
-  ui['sub-texto'].lang = espanol ? 'es' : 'fr';
+  ui['sub-texto'].lang = espanol ? 'es' : ficha.idioma;
   ui['sub-texto'].classList.remove('pensando');
-  ui.oir.hidden = espanol; // la voz es francesa: no lee el español
+  ui.oir.hidden = espanol; // la voz es francesa o inglesa: no lee el español
   ui.avatar.classList.remove('pensando');
   pintarSubtitulos();
-  transcribir(profesor().nombre, texto, espanol ? 'es' : 'fr');
+  transcribir(profesor().nombre, texto, espanol ? 'es' : ficha.idioma);
   voz.hablar(texto);
 }
 
@@ -198,7 +202,7 @@ async function actualizarEstado(texto, msTurno) {
 }
 
 async function empezar() {
-  voz.preparar(); // dentro del clic: el navegador solo deja sonar audio así
+  voz.preparar(ficha.idioma); // dentro del clic: el navegador solo deja sonar audio así
   medidas = {};
   oidoPendiente = '';
   ocupar(true);
@@ -233,7 +237,7 @@ async function decir(texto) {
   ui['sub-texto'].classList.add('pensando');
   ui.oir.hidden = true;
   ui.avatar.classList.add('pensando');
-  const linea = transcribir('Tú', texto, 'fr');
+  const linea = transcribir('Tú', texto, ficha.idioma);
   const inicio = performance.now();
   try {
     const { respuesta, terminado, resumen } = await enviarTurno(servidor, id, texto);
@@ -263,7 +267,7 @@ async function decir(texto) {
   }
 }
 
-/** Vuelve a dejar en los subtítulos lo último que dijo el mesero. */
+/** Vuelve a dejar en los subtítulos lo último que dijo el personaje. */
 function mostrarUltimo() {
   ui['sub-texto'].textContent = ultimo;
   ui['sub-texto'].classList.remove('pensando');
@@ -349,7 +353,7 @@ const oido = crearOido({
 function encenderMicrofono() {
   ui.microfono.ariaPressed = 'true';
   ui.microfono.title = 'Silenciar el micrófono';
-  oido.encender({ microfono: ui.microfonos.value }).then(listarDispositivos);
+  oido.encender({ microfono: ui.microfonos.value, idioma: ficha.idioma }).then(listarDispositivos);
 }
 
 // ---------- Micrófono y altavoz a elegir ----------
@@ -375,7 +379,7 @@ async function listarDispositivos() {
 
 // ---------- Eventos ----------
 
-ui.clase.append(...CLASES.map((c) => new Option(`${c.titulo} (${c.nivel})`, c.id)));
+ui.clase.append(...CLASES.map((c) => new Option(`${c.titulo} (${IDIOMAS[c.idioma].nombre}, ${c.nivel})`, c.id)));
 ui.servidor.append(...SERVIDORES.map((s) => new Option(s.nombre, s.url)));
 
 ui.clase.addEventListener('change', () => {
@@ -412,7 +416,7 @@ ui['con-subtitulos'].addEventListener('click', () => {
 });
 ui['con-teclado'].addEventListener('click', () => abrirTeclado(ui['con-teclado'].ariaPressed !== 'true'));
 ui.oir.addEventListener('click', () => {
-  voz.preparar();
+  voz.preparar(ficha.idioma);
   voz.hablar(ultimo);
 });
 ui.colgar.addEventListener('click', () => colgar());

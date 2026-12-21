@@ -21,3 +21,15 @@ test('parte en frases, une las muy cortas y no pierde texto', () => {
   ]);
   assert.deepEqual(partirEnFrases('  '), []);
 });
+
+test('tampoco confunde el inglés con español y parte frases en inglés', () => {
+  for (const ingles of [
+    'Hello! Welcome to Victoria station. How can I help you?',
+    'You can say: a single to Holborn, please.',
+    "That's two pounds eighty. Take the Victoria line, then change at Green Park.",
+  ]) assert.equal(pareceEspanol(ingles), false, ingles);
+  assert.deepEqual(partirEnFrases('Hi! A single to Holborn costs two pounds eighty. Have a nice day!', 'en'), [
+    'Hi! A single to Holborn costs two pounds eighty.',
+    'Have a nice day!',
+  ]);
+});

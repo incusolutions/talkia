@@ -1,6 +1,7 @@
 {
   "id": "au-cafe",
   "titulo": "Au café",
+  "idioma": "fr",
   "nivel": "A1",
   "nombre_profesor": "Julien",
   "rol_profesor": "Mesero de un café en París, amable y paciente. Habla despacio y con frases cortas.",
