@@ -6,7 +6,7 @@ import { SERVIDORES, crearFicha, crearSesion, enviarTurno, nombreModelo, usarCla
 import { crearCreador } from './creador.js';
 import { crearOido } from './oido.js';
 import { conectar, leerClave, olvidarClave, terminarConexion } from './openrouter.js';
-import { borrarSituacion, guardarSituacion, leerSituaciones } from './situaciones.js';
+import { borrarSituacion, exportarSituaciones, guardarSituacion, importarSituaciones, leerSituaciones } from './situaciones.js';
 import { crearVoz, pareceEspanol } from './voz.js';
 
 // Las mismas fichas que usa el servidor: una clase nueva aparece sola.
@@ -23,7 +23,7 @@ const ui = Object.fromEntries(
     'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'campo-clase', 'clase', 'cuenta',
     'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'ia-info', 'ia-texto', 'desconectar', 'crear',
     'mis-acciones', 'nueva-situacion', 'editar-situacion', 'borrar-situacion', 'confirmar-borrar', 'confirmar-texto',
-    'si-borrar', 'no-borrar'].map((id) => [id, $(id)]),
+    'si-borrar', 'no-borrar', 'mis-archivo', 'exportar', 'archivo-importar', 'mis-aviso'].map((id) => [id, $(id)]),
 );
 
 let ficha = todas().find((f) => f.id === localStorage.getItem('clase')) ?? EJEMPLOS[0];
@@ -61,7 +61,8 @@ function ponerFase(fase) {
   ui.mision.hidden = fase !== 'sala';
   ui.crear.hidden = fase !== 'crear';
   ui.pantalla.parentElement.hidden = fase === 'crear'; // el creador ocupa el lugar de la pantalla
-  ui['mis-acciones'].hidden = fase !== 'sala';
+  ui['mis-acciones'].hidden = ui['mis-archivo'].hidden = fase !== 'sala';
+  ui['mis-aviso'].hidden = true;
   ui['confirmar-borrar'].hidden = true;
   ui.final.hidden = fase !== 'final';
   ui.dispositivos.hidden = fase !== 'sala';
@@ -444,6 +445,7 @@ function llenarClases() {
   ui.clase.value = ficha.id;
   // Solo las tuyas se editan o borran; las de ejemplo son archivos de /clases.
   ui['editar-situacion'].hidden = ui['borrar-situacion'].hidden = !esPropia(ficha);
+  ui.exportar.hidden = !propias.length; // no hay nada que exportar
   ui['confirmar-borrar'].hidden = true;
 }
 
@@ -527,6 +529,41 @@ ui['borrar-situacion'].addEventListener('click', () => {
   ui['no-borrar'].focus();
 });
 ui['no-borrar'].addEventListener('click', () => (ui['confirmar-borrar'].hidden = true));
+
+function avisarMis(texto) {
+  ui['mis-aviso'].textContent = texto;
+  ui['mis-aviso'].hidden = false;
+}
+
+// Exportar: descarga un archivo con todas tus situaciones.
+ui.exportar.addEventListener('click', () => {
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(new Blob([exportarSituaciones()], { type: 'application/json' }));
+  enlace.download = `talkia-situaciones-${new Date().toISOString().slice(0, 10)}.json`;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
+  avisarMis(`Exportaste ${propias.length === 1 ? '1 situación' : `${propias.length} situaciones`}.`);
+});
+
+// Importar: agrega las del archivo a las tuyas, sin borrar ninguna.
+ui['archivo-importar'].addEventListener('change', async () => {
+  const [archivo] = ui['archivo-importar'].files;
+  ui['archivo-importar'].value = ''; // para poder elegir el mismo archivo otra vez
+  if (!archivo) return;
+  try {
+    const { agregadas, repetidas, problemas } = importarSituaciones(await archivo.text());
+    propias = leerSituaciones();
+    llenarClases();
+    const partes = [
+      agregadas === 1 ? 'Se agregó 1 situación.' : `Se agregaron ${agregadas} situaciones.`,
+      repetidas ? `${repetidas} ya las tenías.` : '',
+      problemas.length ? `No se pudieron agregar:\n${problemas.join('\n')}` : '',
+    ];
+    avisarMis(partes.filter(Boolean).join(' '));
+  } catch (error) {
+    avisarMis(error.message);
+  }
+});
 ui['si-borrar'].addEventListener('click', () => {
   propias = borrarSituacion(ficha.id);
   elegir(EJEMPLOS[0]);

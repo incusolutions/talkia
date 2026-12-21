@@ -196,6 +196,13 @@
             <button id="editar-situacion" class="secundario" type="button" hidden>Editar</button>
             <button id="borrar-situacion" class="secundario" type="button" hidden>Borrar</button>
           </div>
+          <p id="mis-archivo" class="mis-archivo">
+            Tus situaciones:
+            <button id="exportar" class="enlace" type="button">Exportar</button>
+            <label class="enlace" for="archivo-importar">Importar</label>
+            <input id="archivo-importar" type="file" accept=".json,application/json" hidden />
+          </p>
+          <p id="mis-aviso" class="mis-aviso" role="status" hidden></p>
           <p id="confirmar-borrar" class="confirmar-borrar" role="alert" hidden>
             <span id="confirmar-texto"></span>
             <button id="si-borrar" class="secundario peligro" type="button">Sí, borrar</button>

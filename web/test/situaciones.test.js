@@ -32,3 +32,28 @@ test('guarda, reemplaza por id, borra e ignora lo que esté roto', () => {
   localStorage.setItem('situaciones', '{ no es json');
   assert.deepEqual(leerSituaciones(), []);
 });
+
+test('exportar e importar: agrega sin pisar, avisa repetidas y problemas', async () => {
+  const { exportarSituaciones, importarSituaciones } = await import('../src/situaciones.js');
+  localStorage.setItem('situaciones', '[]');
+  guardarSituacion(ficha);
+  const archivo = exportarSituaciones();
+  assert.equal(JSON.parse(archivo).situaciones.length, 1);
+
+  // El mismo archivo otra vez: no duplica.
+  assert.deepEqual(importarSituaciones(archivo), { agregadas: 0, repetidas: 1, problemas: [] });
+
+  // Mismo id con otro contenido, una de ejemplo, una sin id y una rota.
+  const otra = { ...ficha, titulo: 'Otra versión' };
+  const ejemplo = { ...ficha, id: 'au-cafe', titulo: 'Copia del café' };
+  const sinId = { ...ficha, id: undefined, titulo: 'Sin id' };
+  const r = importarSituaciones(JSON.stringify({ situaciones: [otra, ejemplo, sinId, { titulo: 'Rota' }] }));
+  assert.equal(r.agregadas, 3);
+  assert.match(r.problemas[0], /^Situación 4 \(Rota\): /);
+  const titulos = leerSituaciones().map((f) => f.titulo);
+  assert.deepEqual(titulos, ['Entretien', 'Otra versión', 'Copia del café', 'Sin id']); // la original sigue
+  assert.ok(leerSituaciones().every((f) => f.id.startsWith('propia-')));
+  assert.equal(new Set(leerSituaciones().map((f) => f.id)).size, 4);
+
+  assert.throws(() => importarSituaciones('no es json'), /no es un JSON válido/);
+});

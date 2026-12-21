@@ -282,6 +282,10 @@ main {
 .e-objetivos .enlace { grid-row: 1; grid-column: 2; align-self: center; font-size: 0.9rem; }
 .crear .aviso { white-space: pre-line; justify-self: stretch; }
 .mis-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 1rem; }
+.mis-archivo { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: -0.25rem 1rem 1rem; font-size: 0.875rem; color: var(--suave); }
+.mis-archivo label { cursor: pointer; }
+.mis-archivo label:focus-within, .mis-archivo button:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+.mis-aviso { margin: -0.5rem 1rem 1rem; font-size: 0.875rem; white-space: pre-line; color: var(--suave); }
 .confirmar-borrar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 1rem 1rem; padding: 0.75rem; font-size: 0.9rem; background: rgb(224 86 76 / 0.12); border: 1px solid rgb(224 86 76 / 0.45); border-radius: 0.75rem; }
 .confirmar-borrar span { flex-basis: 100%; }
 .secundario.peligro { color: #ffd9d5; background: rgb(224 86 76 / 0.25); border-color: rgb(224 86 76 / 0.6); }

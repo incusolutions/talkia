@@ -55,7 +55,7 @@ export function revisarFicha(datos) {
   const resultado = esquemaFicha.safeParse(datos, { reportInput: true }); // para saber si falta
   if (resultado.success) return { ok: true, ficha: resultado.data };
   const motivos = resultado.error.issues.map((problema) => {
-    const falta = problema.code === 'invalid_type' && problema.input === undefined;
+    const falta = problema.input === undefined; // el campo no viene
     const vacio = problema.code === 'too_small' && problema.origin === 'string';
     const pocos = problema.code === 'too_small' && problema.origin === 'array';
     const mensaje = falta || vacio ? 'falta' : pocos ? `agrega al menos ${problema.minimum}` : problema.message;
@@ -66,3 +66,44 @@ export function revisarFicha(datos) {
 
 /** Un id libre para una situación propia (las de /clases no empiezan así). */
 export const idNuevo = () => `propia-${crypto.randomUUID().slice(0, 8)}`;
+
+/** Todas tus situaciones en un JSON, para pasarlas a otro navegador o compartirlas. */
+export function exportarSituaciones() {
+  return JSON.stringify({ talkia: 1, situaciones: leerSituaciones() }, null, 2);
+}
+
+/**
+ * Agrega las situaciones de un archivo exportado (o una sola ficha, o una lista de fichas).
+ * Nunca pisa una tuya: si el id ya existe con otro contenido, la importada recibe un id nuevo.
+ * → { agregadas, repetidas, problemas: ['Situación 2 (Título): …'] } o lanza Error si no es JSON.
+ */
+export function importarSituaciones(texto) {
+  let datos;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    throw new Error('El archivo no es un JSON válido. Usa uno que hayas exportado desde talkia.');
+  }
+  const lista = Array.isArray(datos) ? datos : Array.isArray(datos?.situaciones) ? datos.situaciones : [datos];
+  const resultado = { agregadas: 0, repetidas: 0, problemas: [] };
+  let guardadas = leerSituaciones();
+  lista.forEach((cruda, i) => {
+    const revisada = revisarFicha({ ...cruda, id: cruda?.id || idNuevo() });
+    if (!revisada.ok) {
+      const nombre = typeof cruda?.titulo === 'string' ? ` (${cruda.titulo})` : '';
+      resultado.problemas.push(`Situación ${i + 1}${nombre}: ${revisada.motivo.split('\n')[0]}`);
+      return;
+    }
+    let ficha = revisada.ficha;
+    const igual = guardadas.find((f) => f.id === ficha.id);
+    if (igual && JSON.stringify(igual) === JSON.stringify(ficha)) {
+      resultado.repetidas++;
+      return;
+    }
+    // Una de ejemplo (id sin "propia-") o un id que ya usas: se guarda como copia aparte.
+    if (igual || !ficha.id.startsWith('propia-')) ficha = { ...ficha, id: idNuevo() };
+    guardadas = guardarSituacion(ficha);
+    resultado.agregadas++;
+  });
+  return resultado;
+}
