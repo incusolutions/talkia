@@ -1,5 +1,5 @@
-/* Una videollamada con el mesero. Lo propio del café: las frases que logras
-   quedan escritas a mano, como en la pizarra (ardoise) de un café de París. */
+/* Una videollamada con el personaje. Las frases que logras quedan escritas a mano,
+   como en la pizarra (ardoise) de un café de París, donde nació la idea. */
 :root {
   --fondo: #1c201f;
   --superficie: #262b29;
@@ -24,7 +24,7 @@
 [hidden] { display: none !important; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { cursor: default; opacity: 0.55; }
 
@@ -43,8 +43,9 @@ main {
 .escenario { grid-area: escenario; display: grid; gap: 1rem; min-width: 0; }
 .mision, .final { grid-area: centro; }
 .lateral { grid-area: lateral; align-self: stretch; display: grid; align-content: start; gap: 1rem; }
-/* En la llamada, la pantalla ocupa también el centro */
+/* En la llamada, la pantalla ocupa también el centro; el creador, lo mismo */
 [data-fase='llamada'] .escenario { grid-column: escenario / centro; }
+.crear { grid-row: escenario; grid-column: escenario / centro; align-self: start; }
 
 /* ---------- La pantalla del mesero ---------- */
 .pantalla {
@@ -233,11 +234,57 @@ main {
 .conexion { display: grid; justify-items: center; gap: 0.75rem; }
 .conexion-nota { max-width: 26rem; font-size: 0.875rem; color: var(--suave); text-wrap: pretty; }
 .conexion-nota a { color: var(--texto); }
-.conectado { font-size: 0.875rem; color: var(--suave); }
+.ia-info { max-width: 26rem; font-size: 0.875rem; color: var(--suave); text-wrap: pretty; }
 .enlace { color: var(--texto); text-decoration: underline; text-underline-offset: 0.2em; }
 .enlace:hover { color: var(--verde); }
 .final { justify-items: start; text-align: left; align-self: stretch; align-content: center; }
 .resumen { max-height: 58dvh; overflow-y: auto; padding-right: 0.5rem; white-space: pre-line; color: #d9e0dd; }
+
+/* ---------- Creador de situaciones ---------- */
+.crear { display: grid; gap: 1.25rem; max-width: 46rem; width: 100%; justify-self: center; }
+.crear h1 { font-size: clamp(1.9rem, 3.2vw, 2.75rem); line-height: 1.12; }
+.pedido, .editor { display: grid; gap: 1rem; }
+.campo { display: grid; gap: 0.35rem; min-width: 0; color: var(--suave); border: 0; padding: 0; }
+.campo legend { margin-bottom: 0.35rem; }
+.campo input, .campo select, .campo textarea, .importar textarea {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  resize: vertical;
+}
+.campo select { min-height: 2.9rem; }
+.fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.nota { font-size: 0.9rem; color: var(--suave); text-wrap: pretty; }
+.nota code { color: var(--texto); }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+.acciones .llamar { margin-top: 0; }
+.secundario {
+  justify-self: start;
+  min-height: 2.6rem;
+  padding: 0 1.1rem;
+  font-weight: 600;
+  background: var(--superficie-alta);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+}
+.secundario:hover:enabled { border-color: var(--suave); }
+.importar { display: grid; gap: 0.75rem; padding: 1rem; background: var(--superficie); border-radius: 0.9rem; }
+.importar[open] { gap: 0.75rem; }
+.importar summary { cursor: pointer; color: var(--suave); }
+.importar textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.e-objetivos { display: grid; gap: 0.75rem; padding-left: 1.4rem; margin-bottom: 0.75rem; }
+.e-objetivos li { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 0.75rem; align-items: start; }
+.e-objetivos li::marker { color: var(--suave); }
+.e-objetivos .e-frases { grid-column: 1; }
+.e-objetivos .enlace { grid-row: 1; grid-column: 2; align-self: center; font-size: 0.9rem; }
+.crear .aviso { white-space: pre-line; justify-self: stretch; }
+.mis-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 1rem; }
+.confirmar-borrar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 1rem 1rem; padding: 0.75rem; font-size: 0.9rem; background: rgb(224 86 76 / 0.12); border: 1px solid rgb(224 86 76 / 0.45); border-radius: 0.75rem; }
+.confirmar-borrar span { flex-basis: 100%; }
+.secundario.peligro { color: #ffd9d5; background: rgb(224 86 76 / 0.25); border-color: rgb(224 86 76 / 0.6); }
 
 /* ---------- Lateral ---------- */
 .tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: 1.25rem; overflow: hidden; }
@@ -306,7 +353,8 @@ main {
 /* ---------- Celular ---------- */
 @media (max-width: 52rem) {
   main { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'escenario' 'centro' 'lateral'; gap: 1.5rem; }
-  [data-fase='llamada'] .escenario { grid-column: auto; }
+  [data-fase='llamada'] .escenario, .crear { grid-column: auto; }
+  [data-fase='crear'] .lateral > :not(.creditos) { display: none; } /* en el celular solo estorba */
   .pantalla { aspect-ratio: 4 / 5; max-height: 70dvh; }
   /* La inicial sube y los subtítulos quedan debajo, sin taparla */
   [data-fase='llamada'] .pantalla { place-items: start center; padding-top: 7.5rem; }

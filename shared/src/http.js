@@ -1,6 +1,7 @@
 // Contrato HTTP, idéntico en los dos servidores. Cada uno aporta solo su motor:
 //   ia                              → { proveedor, nombre, modelo, conectar }
-//   crearSesion(claseId, { apiKey }) → { sesionId, saludo }
+//   crearSesion({ claseId } | { ficha }, { apiKey }) → { sesionId, saludo }
+//   crearFicha({ descripcion, idioma, nivel }, { apiKey }) → { ficha, modelo } (no se guarda)
 //   turno(sesionId, texto, { apiKey }) → { respuesta, terminado, resumen? }
 //   estado(sesionId)                → { objetivoActual, errores, nivelAyuda, turnos, modelo }
 //
@@ -13,9 +14,11 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { ErrorClase } from './errores.js';
+import { esquemaFicha, esquemaPedidoFicha } from './esquemas.js';
 import { configurarIA } from './modelo.js';
 
-const esquemaCrear = z.object({ claseId: z.string() });
+// Una clase de /clases, o una situación creada por la persona (vive en su navegador).
+const esquemaCrear = z.union([z.object({ claseId: z.string() }), z.object({ ficha: esquemaFicha })]);
 const esquemaTurno = z.object({ texto: z.string().trim().min(1).max(500) });
 const esquemaKey = z.string().regex(/^[\w.-]{20,300}$/);
 
@@ -58,14 +61,28 @@ export function crearApp(motor, opciones = {}) {
       message: { error: 'Demasiadas peticiones. Espera un minuto.' },
     }),
   );
-  app.use(express.json({ limit: '10kb' }));
+  app.use(express.json({ limit: '32kb' })); // una ficha completa cabe de sobra
 
   // Qué IA usa el servidor y si cada persona debe conectar su cuenta. Nunca la key.
   app.get('/api/config', (req, res) => res.json(motor.ia));
 
   app.post('/api/sesiones', async (req, res) => {
-    const { claseId } = validar(esquemaCrear, req.body, 'Falta claseId');
-    res.status(201).json(await motor.crearSesion(claseId, { apiKey: leerKey(req) }));
+    const resultado = esquemaCrear.safeParse(req.body);
+    if (!resultado.success) {
+      const motivo = req.body?.ficha ? `La situación tiene errores:\n${z.prettifyError(resultado.error)}` : 'Falta claseId';
+      throw new ErrorClase(400, motivo);
+    }
+    res.status(201).json(await motor.crearSesion(resultado.data, { apiKey: leerKey(req) }));
+  });
+
+  // Crea una situación con la IA. La página la muestra para editarla y la guarda ella.
+  app.post('/api/situaciones', async (req, res) => {
+    const resultado = esquemaPedidoFicha.safeParse(req.body);
+    if (!resultado.success) throw new ErrorClase(400, z.prettifyError(resultado.error));
+    const inicio = performance.now();
+    const { ficha, modelo } = await motor.crearFicha(resultado.data, { apiKey: leerKey(req) });
+    registrar(`situación creada en ${Math.round(performance.now() - inicio)} ms${modelo ? `, ${modelo}` : ''}`);
+    res.status(201).json({ ficha, modelo });
   });
 
   // Un turno a la vez por sesión: dos en paralelo mezclarían el estado.

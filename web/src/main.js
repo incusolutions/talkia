@@ -2,13 +2,18 @@ import '@fontsource-variable/cabin';
 import '@fontsource/kalam/400.css';
 import './estilos.css';
 import { IDIOMAS } from '@talkia/shared/idiomas';
-import { SERVIDORES, crearSesion, enviarTurno, usarClave, verConfig, verEstado } from './api.js';
+import { SERVIDORES, crearFicha, crearSesion, enviarTurno, nombreModelo, usarClave, verConfig, verEstado } from './api.js';
+import { crearCreador } from './creador.js';
 import { crearOido } from './oido.js';
 import { conectar, leerClave, olvidarClave, terminarConexion } from './openrouter.js';
+import { borrarSituacion, guardarSituacion, leerSituaciones } from './situaciones.js';
 import { crearVoz, pareceEspanol } from './voz.js';
 
 // Las mismas fichas que usa el servidor: una clase nueva aparece sola.
-const CLASES = Object.values(import.meta.glob('../../clases/*.json', { eager: true, import: 'default' }));
+const EJEMPLOS = Object.values(import.meta.glob('../../clases/*.json', { eager: true, import: 'default' }));
+let propias = leerSituaciones(); // las que creó esta persona (en su navegador)
+const todas = () => [...EJEMPLOS, ...propias];
+const esPropia = (f) => propias.some((p) => p.id === f.id);
 
 const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries(
@@ -16,10 +21,12 @@ const ui = Object.fromEntries(
     'sub-alumno', 'sub-texto', 'oir', 'yo', 'dispositivos', 'microfonos', 'campo-altavoz', 'altavoces', 'controles',
     'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-titulo',
     'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'campo-clase', 'clase', 'cuenta',
-    'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'conectado', 'desconectar'].map((id) => [id, $(id)]),
+    'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'ia-info', 'ia-texto', 'desconectar', 'crear',
+    'mis-acciones', 'nueva-situacion', 'editar-situacion', 'borrar-situacion', 'confirmar-borrar', 'confirmar-texto',
+    'si-borrar', 'no-borrar'].map((id) => [id, $(id)]),
 );
 
-let ficha = CLASES[0];
+let ficha = todas().find((f) => f.id === localStorage.getItem('clase')) ?? EJEMPLOS[0];
 let servidor = SERVIDORES[0].url;
 let ia; // lo que dice /api/config: { proveedor, nombre, modelo, conectar }
 let medidas = {}; // { estado, msOido, msTurno, msVoz } para el panel de depuración
@@ -52,13 +59,17 @@ function ponerFase(fase) {
   ui.app.dataset.fase = fase;
   const enLlamada = fase === 'llamada';
   ui.mision.hidden = fase !== 'sala';
+  ui.crear.hidden = fase !== 'crear';
+  ui.pantalla.parentElement.hidden = fase === 'crear'; // el creador ocupa el lugar de la pantalla
+  ui['mis-acciones'].hidden = fase !== 'sala';
+  ui['confirmar-borrar'].hidden = true;
   ui.final.hidden = fase !== 'final';
   ui.dispositivos.hidden = fase !== 'sala';
   ui.controles.hidden = ui.yo.hidden = !enLlamada;
   ui.reloj.hidden = fase === 'sala';
   ui.reloj.classList.toggle('terminada', fase === 'final');
   ui.formulario.hidden = !enLlamada || ui['con-teclado'].ariaPressed !== 'true';
-  ui['campo-clase'].hidden = fase !== 'sala' || CLASES.length < 2;
+  ui['campo-clase'].hidden = fase !== 'sala' || todas().length < 2;
   pintarSubtitulos();
   if (!enLlamada) {
     clearInterval(reloj);
@@ -113,6 +124,7 @@ function pintarDatos(cambios) {
   medidas = { ...medidas, ...cambios };
   const { estado, msOido, msTurno, msVoz } = medidas;
   if (!estado) return;
+  if (estado.modelo) pintarIA(estado.modelo); // el que respondió de verdad (puede ser uno de respaldo)
   const filas = {
     'Objetivo actual': estado.objetivoActual ?? 'ninguno, todos cumplidos',
     'Nivel de ayuda': estado.nivelAyuda,
@@ -167,7 +179,18 @@ function pintarConexion() {
   const falta = Boolean(ia?.conectar && !leerClave());
   ui.conexion.hidden = !falta;
   ui.empezar.hidden = falta;
-  ui.conectado.hidden = !(ia?.conectar && leerClave());
+  pintarIA();
+}
+
+/** Con qué IA habla el personaje: proveedor, modelo y de quién es la key. */
+function pintarIA(modeloUsado) {
+  const conectada = Boolean(ia?.conectar && leerClave());
+  ui['ia-info'].hidden = !ia || (ia.conectar && !conectada);
+  ui.desconectar.hidden = !conectada;
+  if (!ia) return;
+  const modelo = nombreModelo(modeloUsado ?? ia.modelo);
+  const cuenta = conectada ? 'con tu cuenta' : 'con la key del servidor';
+  ui['ia-texto'].textContent = `IA: ${ia.nombre}, ${modeloUsado ? 'respondió' : 'modelo'} ${modelo}, ${cuenta}.`;
 }
 
 async function cargarConfig() {
@@ -235,7 +258,7 @@ async function empezar() {
   ocupar(true);
   avisar();
   try {
-    const { sesionId, saludo } = await crearSesion(servidor, ficha.id);
+    const { sesionId, saludo } = await crearSesion(servidor, esPropia(ficha) ? { ficha } : { claseId: ficha.id });
     sesion = { id: sesionId, cumplidos: 0, frases: [] };
     ui.mensajes.replaceChildren();
     ui['sub-alumno'].hidden = true;
@@ -408,12 +431,50 @@ async function listarDispositivos() {
 
 // ---------- Eventos ----------
 
-ui.clase.append(...CLASES.map((c) => new Option(`${c.titulo} (${IDIOMAS[c.idioma].nombre}, ${c.nivel})`, c.id)));
+/** Llena "Otra clase": primero las de ejemplo y después las tuyas. */
+function llenarClases() {
+  const opcion = (c) => new Option(`${c.titulo} (${IDIOMAS[c.idioma].nombre}, ${c.nivel})`, c.id);
+  const grupo = (etiqueta, lista) => {
+    const g = document.createElement('optgroup');
+    g.label = etiqueta;
+    g.append(...lista.map(opcion));
+    return g;
+  };
+  ui.clase.replaceChildren(grupo('De ejemplo', EJEMPLOS), ...(propias.length ? [grupo('Tuyas', propias)] : []));
+  ui.clase.value = ficha.id;
+  // Solo las tuyas se editan o borran; las de ejemplo son archivos de /clases.
+  ui['editar-situacion'].hidden = ui['borrar-situacion'].hidden = !esPropia(ficha);
+  ui['confirmar-borrar'].hidden = true;
+}
+
+function elegir(nueva) {
+  ficha = nueva;
+  localStorage.setItem('clase', ficha.id);
+  llenarClases();
+  pintarSala();
+}
+
+const creador = crearCreador({
+  generar: async (pedido) => {
+    try {
+      return await crearFicha(servidor, pedido);
+    } catch (error) {
+      if (error.status === 401) soltarClave();
+      throw error;
+    }
+  },
+  alGuardar: (nueva) => {
+    propias = guardarSituacion(nueva);
+    elegir(nueva);
+  },
+  alSalir: () => ponerFase('sala'),
+});
+
+llenarClases();
 ui.servidor.append(...SERVIDORES.map((s) => new Option(s.nombre, s.url)));
 
 ui.clase.addEventListener('change', () => {
-  ficha = CLASES.find((c) => c.id === ui.clase.value);
-  pintarSala();
+  elegir(todas().find((c) => c.id === ui.clase.value));
 });
 ui.servidor.addEventListener('change', () => {
   servidor = ui.servidor.value; // las sesiones no se comparten entre servidores
@@ -451,6 +512,25 @@ ui.oir.addEventListener('click', () => {
 });
 ui.colgar.addEventListener('click', () => colgar());
 ui.conectar.addEventListener('click', () => conectar());
+ui['nueva-situacion'].addEventListener('click', () => {
+  ponerFase('crear');
+  creador.abrir();
+});
+ui['editar-situacion'].addEventListener('click', () => {
+  ponerFase('crear');
+  creador.editar(ficha);
+});
+// Borrar pide confirmación en la misma página (sin ventanas del navegador).
+ui['borrar-situacion'].addEventListener('click', () => {
+  ui['confirmar-texto'].textContent = `¿Borrar «${ficha.titulo}»? No se puede deshacer.`;
+  ui['confirmar-borrar'].hidden = false;
+  ui['no-borrar'].focus();
+});
+ui['no-borrar'].addEventListener('click', () => (ui['confirmar-borrar'].hidden = true));
+ui['si-borrar'].addEventListener('click', () => {
+  propias = borrarSituacion(ficha.id);
+  elegir(EJEMPLOS[0]);
+});
 ui.desconectar.addEventListener('click', soltarClave);
 ui.empezar.addEventListener('click', empezar);
 ui.repetir.addEventListener('click', empezar);

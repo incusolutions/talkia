@@ -3,10 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   ClaseTerminada,
+  ErrorClase,
   FaltaConectar,
   respuestaRespaldo,
   SesionNoEncontrada,
   cargarFicha,
+  mensajesCrearFicha,
   mensajesResumen,
   mensajesTurno,
   resumenRespaldo,
@@ -46,9 +48,13 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
     ia: { proveedor: ia.proveedor, nombre: ia.nombre, modelo: ia.modelos[0], conectar: ia.conectar },
 
     // apiKey: la de la persona, si conectó su cuenta en la página. No se guarda en la sesión.
-    async crearSesion(claseId, { apiKey } = {}) {
+    /**
+     * Desde una ficha de /clases (claseId) o desde una que trae la página (ficha,
+     * ya validada): las situaciones que crea cada persona viven en su navegador.
+     */
+    async crearSesion({ claseId, ficha: propia }, { apiKey } = {}) {
       if (ia.conectar && !apiKey) throw new FaltaConectar();
-      const ficha = await cargarFicha(claseId);
+      const ficha = propia ?? (await cargarFicha(claseId));
       borrarVencidas();
       const sesionId = randomUUID();
       sesiones.set(sesionId, {
@@ -92,6 +98,17 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
         sesion.indiceObjetivo >= sesion.ficha.objetivos.length || sesion.turnos >= maxTurnos;
       if (!sesion.terminado) return { respuesta, terminado: false };
       return { respuesta, terminado: true, resumen: await crearResumen(sesion, apiKey) };
+    },
+
+    /** Crea una situación nueva con la IA a partir de lo que pide la persona. No la guarda. → { ficha, modelo } */
+    async crearFicha({ descripcion, idioma, nivel }, { apiKey } = {}) {
+      if (ia.conectar && !apiKey) throw new FaltaConectar();
+      const { datos: creada, modelo: usado } = await modelo.crearFicha(mensajesCrearFicha({ descripcion, idioma, nivel }), apiKey);
+      if (!creada) {
+        throw new ErrorClase(502, 'La IA no logró armar la situación. Intenta de nuevo o descríbela con otras palabras.');
+      }
+      const { titulo, ...resto } = creada;
+      return { ficha: { id: `propia-${randomUUID().slice(0, 8)}`, titulo, idioma, nivel, ...resto }, modelo: usado };
     },
 
     async estado(sesionId) {

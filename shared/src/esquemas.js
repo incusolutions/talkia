@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { CODIGOS_IDIOMA } from './idiomas.js';
 
-const texto = z.string().trim().min(1);
+// Con límites: una ficha también puede llegar del navegador (situaciones creadas por la persona).
+const texto = z.string().trim().min(1).max(400);
 
 // Ids en minúsculas con guiones. También impide rutas como "../.env".
 export const esquemaId = z
@@ -11,7 +12,7 @@ export const esquemaId = z
 export const esquemaObjetivo = z.strictObject({
   id: esquemaId,
   meta: texto,
-  frases: z.array(texto).min(1),
+  frases: z.array(texto).min(1).max(6),
 });
 
 // Estricto: un campo mal escrito en la ficha da error en vez de ignorarse.
@@ -29,10 +30,21 @@ export const esquemaFicha = z.strictObject({
   objetivos: z
     .array(esquemaObjetivo)
     .min(1)
+    .max(8)
     .refine((lista) => new Set(lista.map((o) => o.id)).size === lista.length, {
       message: 'Hay objetivos con el mismo id',
     }),
-  vocabulario: z.array(texto),
+  vocabulario: z.array(texto).max(20),
+});
+
+// Lo que escribe la IA al crear una situación: el id, el idioma y el nivel los pone talkia.
+export const esquemaFichaCreada = esquemaFicha.omit({ id: true, idioma: true, nivel: true });
+
+/** Lo que pide la persona para crear una situación. */
+export const esquemaPedidoFicha = z.object({
+  descripcion: z.string().trim().min(10, 'Cuenta un poco más: al menos 10 letras').max(600),
+  idioma: esquemaFicha.shape.idioma,
+  nivel: esquemaFicha.shape.nivel,
 });
 
 // Lo que devuelve DeepSeek en cada turno. Sin transformaciones, para que
@@ -53,10 +65,10 @@ export const esquemaRespuesta = z.object({
 });
 
 /**
- * Convierte el texto crudo del modelo en una respuesta validada.
+ * Convierte el texto crudo del modelo en un objeto validado con el esquema.
  * No lanza: devuelve { ok: true, datos } o { ok: false, motivo }.
  */
-export function leerRespuesta(crudo) {
+export function leerJSON(crudo, esquema) {
   let json;
   try {
     // Algunos modelos envuelven el JSON en un bloque ```json … ```
@@ -66,8 +78,11 @@ export function leerRespuesta(crudo) {
   } catch {
     return { ok: false, motivo: 'El modelo no devolvió un JSON válido' };
   }
-  const resultado = esquemaRespuesta.safeParse(json);
+  const resultado = esquema.safeParse(json);
   return resultado.success
     ? { ok: true, datos: resultado.data }
     : { ok: false, motivo: z.prettifyError(resultado.error) };
 }
+
+/** La respuesta del profesor en cada turno. */
+export const leerRespuesta = (crudo) => leerJSON(crudo, esquemaRespuesta);

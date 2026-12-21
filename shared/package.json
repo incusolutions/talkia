@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.js",
     "./http": "./src/http.js",
-    "./idiomas": "./src/idiomas.js"
+    "./idiomas": "./src/idiomas.js",
+    "./esquemas": "./src/esquemas.js"
   },
   "scripts": {
     "test": "node --test"

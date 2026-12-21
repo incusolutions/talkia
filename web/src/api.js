@@ -39,7 +39,17 @@ async function pedir(url, body) {
   return datos;
 }
 
-export const crearSesion = (base, claseId) => pedir(`${base}/api/sesiones`, { claseId });
+/** origen: { claseId } para una clase de /clases, o { ficha } para una situación propia. */
+export const crearSesion = (base, origen) => pedir(`${base}/api/sesiones`, origen);
+/** → { ficha, modelo }: la situación creada y qué modelo de IA la creó. */
+export const crearFicha = (base, pedido) => pedir(`${base}/api/situaciones`, pedido);
 export const enviarTurno = (base, id, texto) => pedir(`${base}/api/sesiones/${id}/turnos`, { texto });
 export const verEstado = (base, id) => pedir(`${base}/api/sesiones/${id}/estado`);
 export const verConfig = (base) => pedir(`${base}/api/config`);
+
+/** "nvidia/nemotron-3.5-super-vl:free" → "nemotron-3.5-super-vl (gratis)". */
+export function nombreModelo(id) {
+  if (!id) return '';
+  const nombre = id.split('/').pop().replace(/:free$/, '');
+  return id.endsWith(':free') ? `${nombre} (gratis)` : nombre;
+}

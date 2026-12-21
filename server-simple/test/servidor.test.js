@@ -235,3 +235,64 @@ test('limita peticiones por IP y oculta el estado en producción', async (t) => 
   assert.equal((await c.decir('')).status, 400);
   assert.equal((await c.decir('')).status, 429);
 });
+
+const creada = {
+  titulo: 'Entretien chez Datacorp',
+  nombre_profesor: 'Claire',
+  rol_profesor: 'Responsable de RR. HH. de una empresa de software en París. Amable y directa.',
+  rol_alumno: 'Desarrollador que busca trabajo',
+  saludo_inicial: 'Bonjour, merci d’être venu. Vous pouvez vous présenter ?',
+  objetivos: [
+    { id: 'presentarse', meta: 'Presentarte', frases: ['Je m’appelle Ana, je suis développeuse'] },
+    { id: 'experiencia', meta: 'Hablar de tu experiencia', frases: ['J’ai trois ans d’expérience en JavaScript'] },
+    { id: 'preguntar', meta: 'Hacer una pregunta sobre el puesto', frases: ['Le télétravail est possible ?'] },
+  ],
+  vocabulario: ['un entretien', 'l’expérience', 'le télétravail', 'une équipe'],
+};
+const pedido = { descripcion: 'Una entrevista de trabajo como developer en París', idioma: 'fr', nivel: 'B1' };
+
+test('crea una situación con la IA y se puede practicar', async (t) => {
+  const c = await preparar(t, [JSON.stringify(creada), cumple]);
+  const r = await c.pedir('/api/situaciones', pedido);
+  assert.equal(r.status, 201);
+  assert.match(r.ficha.id, /^propia-[0-9a-f]{8}$/);
+  assert.equal(r.ficha.idioma, 'fr');
+  assert.equal(r.ficha.nivel, 'B1');
+  assert.equal(r.ficha.titulo, creada.titulo);
+  assert.equal(r.modelo, 'prueba-modelo'); // qué modelo la creó
+  const [prompt] = c.recibidas;
+  assert.match(prompt.messages[0].content, /practique francés hablado/);
+  assert.match(prompt.messages[0].content, /nivel B1/);
+  assert.match(prompt.messages[1].content, /entrevista de trabajo/);
+  assert.deepEqual(prompt.response_format, { type: 'json_object' });
+
+  // La página manda la ficha completa para practicarla.
+  const sesion = await c.pedir('/api/sesiones', { ficha: r.ficha });
+  assert.equal(sesion.status, 201);
+  assert.equal(sesion.saludo, creada.saludo_inicial);
+  const turno = await c.pedir(`/api/sesiones/${sesion.sesionId}/turnos`, { texto: 'Je m’appelle Ana' });
+  assert.equal(turno.status, 200);
+  assert.match(c.recibidas[1].messages[0].content, /te llamas Claire/);
+});
+
+test('si la ficha viene mal, le muestra los errores a la IA y reintenta una vez', async (t) => {
+  const sinObjetivos = JSON.stringify({ ...creada, objetivos: [] });
+  const c = await preparar(t, [sinObjetivos, JSON.stringify(creada)]);
+  assert.equal((await c.pedir('/api/situaciones', pedido)).status, 201);
+  assert.match(c.recibidas[1].messages.at(-1).content, /La ficha tiene errores/);
+
+  const d = await preparar(t, ['no es json', sinObjetivos]);
+  const r = await d.pedir('/api/situaciones', pedido);
+  assert.equal(r.status, 502);
+  assert.match(r.error, /no logró armar la situación/);
+});
+
+test('rechaza pedidos y fichas no válidos', async (t) => {
+  const c = await preparar(t, []);
+  assert.equal((await c.pedir('/api/situaciones', { ...pedido, descripcion: 'café' })).status, 400);
+  assert.equal((await c.pedir('/api/situaciones', { ...pedido, idioma: 'de' })).status, 400);
+  const mala = await c.pedir('/api/sesiones', { ficha: { ...creada, id: 'propia-1', idioma: 'fr', nivel: 'Z9' } });
+  assert.equal(mala.status, 400);
+  assert.match(mala.error, /La situación tiene errores/);
+  assert.equal(c.recibidas.length, 0);
+});

@@ -4,11 +4,14 @@ Practica conversaciones en francés o en inglés hablando con un personaje de IA
 en una videollamada. El personaje se queda en la situación, te corrige sin interrumpir
 y al final te da un resumen en español con tus errores y frases para practicar.
 
-> En construcción. Hoy trae dos situaciones de ejemplo: pedir en un café de París
-> (francés) y comprar un boleto en el metro de Londres (inglés). Vienen otros
-> proveedores de IA (OpenRouter, Ollama) y un creador de situaciones para que cada
-> persona practique lo que necesite: una entrevista de trabajo, hacer el check-in en
-> un hotel, ir al médico.
+Practica lo que necesites: describe la situación en español ("una entrevista de
+trabajo como developer en París", "hacer el check-in en un hotel de Nueva York") y la
+IA arma el personaje, el saludo, los objetivos y el vocabulario. Trae dos situaciones
+de ejemplo: pedir en un café de París (francés) y comprar un boleto en el metro de
+Londres (inglés).
+
+> En construcción: falta un administrador para editar, borrar y compartir tus
+> situaciones, y la demo en línea.
 
 ## Cómo funciona
 
@@ -61,10 +64,12 @@ saturado. Puedes cambiarlos con `MODELO=` (ver `.env.example`).
 
 ## Crear una situación
 
-Cada situación es un archivo JSON en `clases/`. Mira `clases/au-cafe.json` o
-`clases/london-tube.json` como ejemplo: idioma (`"fr"` o `"en"`), personaje, saludo,
-objetivos con frases esperadas y vocabulario. No hace
-falta tocar código para agregar una nueva.
+- **En la página:** botón **Crear una situación**. Describe qué quieres practicar, elige
+  idioma y nivel, revisa lo que arma la IA y guárdala. Se guarda en tu navegador.
+- **Con la IA que prefieras:** sigue [`CREAR-CLASE.md`](CREAR-CLASE.md) y pega el JSON en
+  la misma pantalla.
+- **Como archivo:** cada situación de ejemplo es un JSON en `clases/` (mira
+  `clases/au-cafe.json`). Un archivo nuevo ahí aparece en la lista sin tocar código.
 
 ## Créditos y licencias
 

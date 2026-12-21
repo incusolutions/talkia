@@ -9,7 +9,7 @@
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
-    <!-- data-fase: sala (antes de llamar) | llamada | final -->
+    <!-- data-fase: sala (antes de llamar) | llamada | final | crear (creador de situaciones) -->
     <main id="app" data-fase="sala">
       <section class="escenario" aria-label="Llamada">
         <div id="pantalla" class="pantalla">
@@ -101,9 +101,9 @@
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l1.5 4.5-2 1.5a11 11 0 0 0 6 6l1.5-2 4.5 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></svg>
           <span>Empezar llamada</span>
         </button>
-        <p id="conectado" class="conectado" hidden>
-          Usas tu cuenta de OpenRouter.
-          <button id="desconectar" class="enlace" type="button">Desconectar</button>
+        <p id="ia-info" class="ia-info" hidden>
+          <span id="ia-texto"></span>
+          <button id="desconectar" class="enlace" type="button" hidden>Desconectar</button>
         </p>
       </section>
 
@@ -116,16 +116,91 @@
         </button>
       </section>
 
+      <section id="crear" class="crear" aria-labelledby="crear-titulo" hidden>
+        <h1 id="crear-titulo">Crea una situación</h1>
+
+        <form id="pedido" class="pedido">
+          <label class="campo">
+            ¿Qué quieres practicar?
+            <textarea id="descripcion" rows="3" maxlength="600" required
+              placeholder="Por ejemplo: una entrevista de trabajo como developer en una empresa de París"></textarea>
+          </label>
+          <div class="fila">
+            <label class="campo">Idioma
+              <select id="pedido-idioma"><option value="fr">Francés</option><option value="en">Inglés</option></select>
+            </label>
+            <label class="campo">Tu nivel
+              <select id="pedido-nivel">
+                <option value="A1">A1: empiezo</option><option value="A2">A2: lo básico</option>
+                <option value="B1" selected>B1: me defiendo</option><option value="B2">B2: con soltura</option>
+                <option value="C1">C1: avanzado</option>
+              </select>
+            </label>
+          </div>
+          <p class="nota">La IA arma el personaje, el saludo, los objetivos y el vocabulario. Después puedes cambiar lo que quieras. Usa uno de tus mensajes del día.</p>
+          <p id="pedido-aviso" class="aviso" role="alert" hidden></p>
+          <div class="acciones">
+            <button id="generar" class="llamar" type="submit">Crear con IA</button>
+            <button class="enlace cancelar-crear" type="button">Cancelar</button>
+          </div>
+          <details class="importar">
+            <summary>¿Ya tienes la ficha en JSON?</summary>
+            <p class="nota">Pídesela a la IA que prefieras con las instrucciones de <code>CREAR-CLASE.md</code> y pégala aquí.</p>
+            <textarea id="json-ficha" rows="6" spellcheck="false" aria-label="Ficha en JSON"></textarea>
+            <button id="importar" class="secundario" type="button">Revisar la ficha</button>
+          </details>
+        </form>
+
+        <form id="editor" class="editor" hidden novalidate>
+          <p class="nota">Revisa la situación. Así la vivirá el personaje: puedes cambiar cualquier texto. <span id="e-origen"></span></p>
+          <label class="campo">Título <input id="e-titulo" maxlength="400" /></label>
+          <div class="fila">
+            <label class="campo">Idioma
+              <select id="e-idioma"><option value="fr">Francés</option><option value="en">Inglés</option></select>
+            </label>
+            <label class="campo">Nivel
+              <select id="e-nivel"><option>A1</option><option>A2</option><option>B1</option><option>B2</option><option>C1</option><option>C2</option></select>
+            </label>
+            <label class="campo">Nombre del personaje <input id="e-nombre" maxlength="400" /></label>
+          </div>
+          <label class="campo">Quién es el personaje y cómo habla <textarea id="e-rol-profesor" rows="2" maxlength="400"></textarea></label>
+          <label class="campo">Tu papel <input id="e-rol-alumno" maxlength="400" /></label>
+          <label class="campo">Lo primero que dice <textarea id="e-saludo" rows="2" maxlength="400"></textarea></label>
+          <fieldset class="campo">
+            <legend>Objetivos, en orden</legend>
+            <ol id="e-objetivos" class="e-objetivos"></ol>
+            <button id="e-agregar" class="secundario" type="button">Agregar objetivo</button>
+          </fieldset>
+          <label class="campo">Vocabulario, uno por línea <textarea id="e-vocabulario" rows="4"></textarea></label>
+          <p id="e-aviso" class="aviso" role="alert" hidden></p>
+          <div class="acciones">
+            <button class="llamar" type="submit">Guardar y practicar</button>
+            <button id="e-otra" class="secundario" type="button">Crear otra</button>
+            <button class="enlace cancelar-crear" type="button">Descartar</button>
+          </div>
+        </form>
+      </section>
+
       <aside class="lateral">
         <section class="tarjeta tema" aria-labelledby="tema-titulo">
           <h2 id="tema-titulo">Tema de la conversación</h2>
           <div class="tema-ficha">
             <span class="tema-icono" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H16.5M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/></svg>
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5a2.5 2.5 0 0 1 2.5-2.5h8a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H9l-3.5 3v-3a2 2 0 0 1-2-2Z"/><path d="M16.5 8.5H18a2.5 2.5 0 0 1 2.5 2.5v4a2 2 0 0 1-2 2v3l-3.5-3h-3a2.5 2.5 0 0 1-2.4-1.8"/></svg>
             </span>
             <p><strong id="titulo" lang="fr"></strong> <span id="nivel" class="nivel"></span></p>
           </div>
           <label id="campo-clase" class="campo-clase">Otra clase <select id="clase"></select></label>
+          <div id="mis-acciones" class="mis-acciones">
+            <button id="nueva-situacion" class="secundario" type="button">Crear una situación</button>
+            <button id="editar-situacion" class="secundario" type="button" hidden>Editar</button>
+            <button id="borrar-situacion" class="secundario" type="button" hidden>Borrar</button>
+          </div>
+          <p id="confirmar-borrar" class="confirmar-borrar" role="alert" hidden>
+            <span id="confirmar-texto"></span>
+            <button id="si-borrar" class="secundario peligro" type="button">Sí, borrar</button>
+            <button id="no-borrar" class="enlace" type="button">Cancelar</button>
+          </p>
         </section>
 
         <section class="tarjeta">

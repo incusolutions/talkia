@@ -7,6 +7,8 @@
 //   - Si no hay ninguna → OpenRouter, y cada persona conecta su cuenta desde la página.
 
 export const TIEMPO_MAXIMO_MS = 20_000;
+// Crear una situación escribe bastante más que un turno: se le da más tiempo.
+export const TIEMPO_FICHA_MS = 90_000; // medido: de 6 a 51 s con nemotron gratis
 export const REINTENTOS_RED = 1;
 
 export const PROVEEDORES = {
@@ -81,5 +83,7 @@ export function parametros({ modelos, extra }) {
     },
     // Temperatura baja: debe citar al alumno con exactitud, no ser creativo.
     resumen: { ...comun, temperature: 0.2, max_tokens: 1200 },
+    // Crear una situación: algo de creatividad, y espacio para la ficha completa.
+    ficha: { ...comun, temperature: 0.8, max_tokens: 2000, response_format: { type: 'json_object' } },
   };
 }

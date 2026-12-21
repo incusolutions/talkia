@@ -1,6 +1,15 @@
 // Cliente de la IA que hace de profesor: OpenRouter, DeepSeek u Ollama (ver shared/src/modelo.js).
 import OpenAI from 'openai';
-import { ModeloNoDisponible, REINTENTOS_RED, TIEMPO_MAXIMO_MS, leerRespuesta, parametros } from '@talkia/shared';
+import {
+  ModeloNoDisponible,
+  REINTENTOS_RED,
+  TIEMPO_FICHA_MS,
+  TIEMPO_MAXIMO_MS,
+  esquemaFichaCreada,
+  leerJSON,
+  leerRespuesta,
+  parametros,
+} from '@talkia/shared';
 
 /**
  * config: lo que devuelve configurarIA().
@@ -8,7 +17,7 @@ import { ModeloNoDisponible, REINTENTOS_RED, TIEMPO_MAXIMO_MS, leerRespuesta, pa
  * se usa para esa llamada y no se guarda.
  */
 export function crearIA(config) {
-  const { turno, resumen } = parametros(config);
+  const { turno, resumen, ficha } = parametros(config);
   const crearCliente = (apiKey) =>
     new OpenAI({
       apiKey,
@@ -19,11 +28,11 @@ export function crearIA(config) {
     });
   const propio = config.apiKey && crearCliente(config.apiKey);
 
-  async function completar(params, messages, apiKey) {
+  async function completar(params, messages, apiKey, opciones) {
     // La key del .env manda: si existe, la de la página no se usa.
     const cliente = propio || crearCliente(apiKey);
     try {
-      const r = await cliente.chat.completions.create({ ...params, messages });
+      const r = await cliente.chat.completions.create({ ...params, messages }, opciones);
       // r.model: el que respondió de verdad (con OpenRouter puede ser uno de respaldo).
       return { texto: r.choices?.[0]?.message?.content ?? '', modelo: r.model ?? null };
     } catch (error) {
@@ -47,6 +56,26 @@ export function crearIA(config) {
 
     async resumir(mensajes, apiKey) {
       return (await completar(resumen, mensajes, apiKey)).texto.trim();
+    },
+
+    /**
+     * { datos, modelo }: la situación nueva (sin id, idioma ni nivel), o datos null si vino mal dos veces.
+     * Si la primera falla, se le muestra a la IA qué estuvo mal para que lo corrija.
+     */
+    async crearFicha(mensajes, apiKey) {
+      let conversacion = mensajes;
+      for (let intento = 1; intento <= 2; intento++) {
+        const r = await completar(ficha, conversacion, apiKey, { timeout: TIEMPO_FICHA_MS });
+        const leida = leerJSON(r.texto, esquemaFichaCreada);
+        if (leida.ok) return { datos: leida.datos, modelo: r.modelo };
+        console.warn(`Ficha no válida de ${r.modelo ?? 'la IA'} (intento ${intento}): ${leida.motivo}`);
+        conversacion = [
+          ...mensajes,
+          { role: 'assistant', content: r.texto.slice(0, 4000) },
+          { role: 'user', content: `La ficha tiene errores:\n${leida.motivo}\nCorrígela y responde solo con el objeto json completo.` },
+        ];
+      }
+      return { datos: null, modelo: null };
     },
   };
 }
