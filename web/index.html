@@ -41,21 +41,6 @@
             </div>
           </div>
 
-          <!-- Antes de la llamada: qué se descarga (se pide permiso) y cómo va -->
-          <div id="preparar" class="preparar" hidden>
-            <div class="preparar-tarjeta" role="dialog" aria-labelledby="preparar-titulo" aria-describedby="preparar-texto">
-              <h2 id="preparar-titulo"></h2>
-              <p id="preparar-texto" class="preparar-texto"></p>
-              <ul id="descargas" class="descargas"></ul>
-              <p id="preparar-nota" class="preparar-nota"></p>
-              <div id="preparar-acciones" class="preparar-acciones">
-                <button id="descargar" class="llamar" type="button">Descargar y empezar</button>
-                <button id="por-escrito" class="secundario" type="button">Empezar por escrito</button>
-              </div>
-              <button id="cancelar-preparar" class="enlace cancelar-preparar" type="button">Cancelar</button>
-            </div>
-          </div>
-
           <div id="yo" class="yo" hidden>
             <span class="yo-nombre">Tú</span>
             <svg id="yo-mudo" class="yo-mudo" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="Micrófono apagado"><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3M5.5 11.5a6.5 6.5 0 0 0 11 4.7M18.5 11.5a6.5 6.5 0 0 1-.4 2.2M12 18v3M3 3l18 18"/></svg>
@@ -277,6 +262,18 @@
           Voz en inglés: <a href="https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/joe/medium">Piper «joe»</a> (CC0).
         </p>
       </footer>
+      <!-- Antes de la llamada: qué se descarga (se pide permiso) y cómo va -->
+      <dialog id="preparar" class="preparar" aria-labelledby="preparar-titulo" aria-describedby="preparar-texto">
+        <h2 id="preparar-titulo"></h2>
+        <p id="preparar-texto" class="preparar-texto"></p>
+        <ul id="descargas" class="descargas"></ul>
+        <p id="preparar-nota" class="preparar-nota"></p>
+        <div id="preparar-acciones" class="preparar-acciones">
+          <button id="descargar" class="llamar" type="button">Descargar y empezar</button>
+          <button id="por-escrito" class="secundario" type="button">Empezar por escrito</button>
+        </div>
+        <button id="cancelar-preparar" class="enlace cancelar-preparar" type="button">Cancelar</button>
+      </dialog>
     </main>
   </body>
 </html>

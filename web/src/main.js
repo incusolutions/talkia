@@ -289,17 +289,13 @@ function pintarDescarga(id, estado, detalle, parte) {
 
 function abrirPreparar(acciones) {
   ui['preparar-acciones'].hidden = !acciones;
-  ui.preparar.hidden = false;
-  ui.app.dataset.preparando = '';
-  ui.situaciones.inert = true; // no se cambia de situación mientras tanto
+  // Modal: el resto de la página queda bloqueado mientras está abierto
+  if (!ui.preparar.open) ui.preparar.showModal();
   ui.empezar.disabled = ui.repetir.disabled = true;
-  ui.pantalla.scrollIntoView({ block: 'nearest' }); // en el celular, el botón queda lejos del aviso
 }
 
 function cerrarPreparar() {
-  ui.preparar.hidden = true;
-  delete ui.app.dataset.preparando;
-  ui.situaciones.inert = false;
+  if (ui.preparar.open) ui.preparar.close();
   ui.empezar.disabled = ui.repetir.disabled = false;
 }
 
@@ -515,7 +511,7 @@ function abrirTeclado(abierto) {
 
 const voz = crearVoz({
   alCambiar({ estado, parte }) {
-    if (estado === 'cargando' && !ui.preparar.hidden) {
+    if (estado === 'cargando' && ui.preparar.open) {
       if (parte < 1) pintarDescarga('voz', 'bajando', `${Math.round(parte * MB_VOZ)} de ${MB_VOZ} MB`, parte);
       else pintarDescarga('voz', 'preparando', 'Preparando…');
     }
@@ -749,6 +745,10 @@ ui.repetir.addEventListener('click', prepararLlamada);
 ui.descargar.addEventListener('click', descargarYEmpezar);
 ui['por-escrito'].addEventListener('click', empezarPorEscrito);
 ui['cancelar-preparar'].addEventListener('click', cancelarPreparar);
+ui.preparar.addEventListener('cancel', (evento) => {
+  evento.preventDefault(); // Esc: se cancela igual que con el botón
+  cancelarPreparar();
+});
 ui.formulario.addEventListener('submit', (evento) => {
   evento.preventDefault();
   const texto = ui.texto.value.trim();

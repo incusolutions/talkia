@@ -113,29 +113,23 @@ main {
 .estado:empty { display: none; }
 [data-fase='llamada'] .estado { bottom: auto; top: 4.75rem; }
 
-/* ---------- Antes de la llamada: qué se descarga y cómo va ---------- */
+/* ---------- Antes de la llamada: qué se descarga y cómo va (modal) ---------- */
 .preparar {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  overflow-y: auto;
-  background: rgb(23 19 31 / 0.7);
-  backdrop-filter: blur(8px);
-}
-.preparar-tarjeta {
-  display: grid;
-  gap: 0.85rem;
-  width: min(100%, 32rem);
+  width: min(100% - 2rem, 32rem);
+  max-height: calc(100dvh - 2rem);
   margin: auto;
-  padding: 1.4rem 1.5rem;
+  padding: 1.5rem 1.6rem;
+  overflow-y: auto;
+  color: var(--texto);
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: 1.25rem;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.5);
 }
-.preparar-tarjeta h2 { font-size: 1.3rem; line-height: 1.2; }
+.preparar[open] { display: grid; gap: 0.85rem; animation: aparecer 0.18s ease-out; }
+.preparar::backdrop { background: rgb(12 9 18 / 0.72); backdrop-filter: blur(6px); }
+@keyframes aparecer { from { opacity: 0; transform: translateY(0.5rem) scale(0.98); } }
+.preparar h2 { font-size: 1.3rem; line-height: 1.2; }
 .preparar-texto { color: var(--suave); }
 .preparar-nota { font-size: 0.875rem; color: var(--suave); text-wrap: pretty; }
 .preparar-nota:empty { display: none; }
@@ -174,8 +168,6 @@ main {
 .preparar-acciones .llamar { margin-top: 0; }
 .preparar-acciones .secundario { min-height: 3.4rem; border-radius: 999px; padding: 0 1.4rem; }
 .cancelar-preparar { justify-self: start; font-size: 0.9rem; color: var(--suave); }
-/* Mientras se prepara, la pantalla crece para que quepa el aviso, y el resumen no se ve gris */
-[data-preparando] .pantalla { min-height: 27rem; filter: none; }
 
 .avatar {
   width: clamp(6rem, 22%, 10rem);
@@ -498,10 +490,6 @@ main {
   .barra .ia-info { max-width: 60%; }
   .pantalla, [data-fase='final'] .pantalla { aspect-ratio: 4 / 5; max-height: 60dvh; min-height: 0; }
   [data-fase='sala'] .pantalla { aspect-ratio: 4 / 3; min-height: 0; }
-  /* El aviso de descarga no cabe en la pantalla 4:3: la pantalla toma su alto */
-  main[data-preparando] .pantalla { aspect-ratio: auto; max-height: none; min-height: 0; }
-  main[data-preparando] .avatar { display: none; }
-  main[data-preparando] .preparar { position: relative; inset: auto; width: 100%; padding: 4.5rem 0.75rem 0.75rem; }
   /* La inicial sube y los subtítulos quedan debajo, sin taparla */
   [data-fase='llamada'] .pantalla { place-items: start center; padding-top: 7.5rem; }
   .subtitulos { width: calc(100% - 2rem); bottom: 1rem; }
@@ -514,6 +502,6 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nueva, #microfono.cargando { animation: none; }
+  .nueva, #microfono.cargando, .preparar[open] { animation: none; }
   .avatar.hablando { animation: none; box-shadow: 0 0 0 0.35rem var(--acento); }
 }
