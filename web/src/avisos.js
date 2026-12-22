@@ -16,8 +16,8 @@ export function explicarError(error, ahora = new Date()) {
   return {
     texto:
       `Ya usaste tus ${limite ?? 50} mensajes gratis de hoy en OpenRouter. Vuelves a tener mensajes gratis ` +
-      `${dia} a las ${hora} Si quieres seguir ahora, recarga crédito en tu cuenta de OpenRouter: ` +
-      'con 10 dólares, además, los mensajes gratis suben a 1000 por día.',
+      `${dia} a las ${hora} Si quieres seguir ahora, recarga crédito en tu cuenta de OpenRouter, ` +
+      'con lo que quieras.',
     enlace: { texto: 'Recargar crédito en OpenRouter', url: RECARGAR_OPENROUTER },
   };
 }
