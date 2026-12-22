@@ -288,6 +288,7 @@ main {
 .enviar { padding: 0 1.4rem; font-weight: 700; color: var(--acento-oscuro); background: var(--acento); border-radius: 999px; }
 
 .aviso { justify-self: center; padding: 0.6rem 1rem; color: var(--peligro-texto); background: rgb(224 86 76 / 0.16); border: 1px solid rgb(224 86 76 / 0.5); border-radius: 0.75rem; }
+.aviso-enlace { color: var(--texto); font-weight: 600; text-underline-offset: 0.2em; white-space: nowrap; }
 
 /* ---------- Panel de la llamada ---------- */
 .panel-cabeza { display: flex; align-items: center; gap: 0.85rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--borde); }

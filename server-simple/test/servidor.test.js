@@ -161,6 +161,26 @@ test('distingue el límite diario del modelo gratis saturado', async (t) => {
   assert.match((await c.decir('b')).error, /límite de mensajes/);
 });
 
+test('sin mensajes gratis hoy: dice que se renuevan mañana y cuándo', async (t) => {
+  // Así responde OpenRouter al pasar el límite diario de modelos ":free" (docs, 2026-12-22).
+  const sinGratis = {
+    status: 429,
+    error: {
+      message: 'Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day',
+      code: 429,
+      metadata: { headers: { 'X-RateLimit-Limit': '50', 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1766448000000' } },
+    },
+  };
+  const c = await preparar(t, [sinGratis, sinGratis]); // el SDK reintenta una vez cada 429
+  const r = await c.decir('a');
+  assert.equal(r.status, 429);
+  assert.match(r.error, /50 mensajes gratis de hoy/);
+  assert.equal(r.codigo, 'sin-gratis-hoy');
+  assert.equal(r.limite, 50);
+  assert.equal(r.reinicio, 1766448000000);
+  assert.equal((await c.estado()).turnos, 0);
+});
+
 test('OpenRouter sin key en el .env: cada persona conecta la suya', async (t) => {
   const env = {}; // sin ninguna key: OpenRouter y conectar
   const sinKey = await preparar(t, [], { env });

@@ -2,6 +2,7 @@ import '@fontsource-variable/cabin';
 import '@fontsource/kalam/400.css';
 import './estilos.css';
 import { IDIOMAS } from '@talkia/shared/idiomas';
+import { agregarEnlace, explicarError } from './avisos.js';
 import { SERVIDORES, crearFicha, crearSesion, enviarTurno, nombreModelo, usarClave, verConfig, verEstado } from './api.js';
 import { crearCreador } from './creador.js';
 import { MB_OIDO, MB_PROGRAMAS, MB_VOZ } from './modelos.js';
@@ -215,9 +216,16 @@ function soltarClave() {
   pintarConexion();
 }
 
-function avisar(mensaje) {
+function avisar(mensaje, enlace) {
   ui.aviso.hidden = !mensaje;
   ui.aviso.textContent = mensaje ?? '';
+  if (enlace) agregarEnlace(ui.aviso, enlace);
+}
+
+/** Un error del servidor, explicado (sin mensajes gratis: hasta cuándo y cómo recargar). */
+function avisarError(error) {
+  const { texto, enlace } = explicarError(error);
+  avisar(texto, enlace);
 }
 
 function ocupar(ocupado) {
@@ -429,7 +437,7 @@ async function empezar() {
     await actualizarEstado();
   } catch (error) {
     if (error.status === 401) soltarClave();
-    avisar(error.message);
+    avisarError(error);
   } finally {
     ocupar(false);
   }
@@ -462,7 +470,7 @@ async function decir(texto) {
     linea.remove();
     ui['sub-alumno'].hidden = true;
     mostrarUltimo();
-    avisar(error.message);
+    avisarError(error);
     if (error.status === 401) soltarClave();
     if ([401, 404, 409].includes(error.status)) return colgar(error.message); // hay que empezar otra
     ui.texto.value = texto;

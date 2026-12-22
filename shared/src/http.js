@@ -123,7 +123,7 @@ export function crearApp(motor, opciones = {}) {
   app.use((error, req, res, next) => {
     if (error instanceof ErrorClase) {
       if (error.status >= 500) console.error(error.message, '-', error.cause?.message ?? '');
-      return res.status(error.status).json({ error: error.message });
+      return res.status(error.status).json({ error: error.message, ...error.detalle });
     }
     // Errores de express.json(): JSON mal formado o cuerpo muy grande
     if (error.expose && error.status < 500) {

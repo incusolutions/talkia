@@ -1,6 +1,7 @@
 // Creador de situaciones: la persona describe qué quiere practicar, la IA arma la ficha
 // y aquí se revisa y edita antes de guardarla. También acepta una ficha en JSON pegada.
 import { nombreModelo } from './api.js';
+import { agregarEnlace, explicarError } from './avisos.js';
 import { idNuevo, revisarFicha } from './situaciones.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,9 +31,10 @@ export function crearCreador({ generar, alGuardar, alSalir }) {
   );
   let id; // el de la ficha que se edita: se conserva al guardar de nuevo
 
-  function avisar(donde, mensaje = '') {
+  function avisar(donde, mensaje = '', enlace) {
     ui[donde].hidden = !mensaje;
     ui[donde].textContent = mensaje;
+    if (enlace) agregarEnlace(ui[donde], enlace);
   }
 
   function mostrar(paso) {
@@ -110,7 +112,8 @@ export function crearCreador({ generar, alGuardar, alSalir }) {
       const { ficha, modelo } = await generar({ descripcion, idioma: ui['pedido-idioma'].value, nivel: ui['pedido-nivel'].value });
       editar(ficha, modelo ? `La creó ${nombreModelo(modelo)}.` : '');
     } catch (error) {
-      avisar('pedido-aviso', error.message);
+      const { texto, enlace } = explicarError(error);
+      avisar('pedido-aviso', texto, enlace);
     } finally {
       ui.generar.disabled = false;
       ui.generar.textContent = 'Crear con IA';

@@ -13,9 +13,10 @@ if (urlPropia) SERVIDORES.unshift({ nombre: urlPropia, url: urlPropia.replace(/\
 
 /** status es 0 cuando no se pudo conectar con el servidor. */
 export class ErrorApi extends Error {
-  constructor(status, mensaje) {
+  constructor(status, mensaje, detalle = {}) {
     super(mensaje);
     this.status = status;
+    this.detalle = detalle; // { codigo, limite, reinicio } en algunos errores
   }
 }
 
@@ -39,7 +40,10 @@ async function pedir(url, body) {
     throw new ErrorApi(0, 'No hay conexión con el servidor. Revisa que esté encendido e intenta de nuevo.');
   }
   const datos = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ErrorApi(r.status, datos.error ?? `El servidor respondió con un error (${r.status}).`);
+  if (!r.ok) {
+    const { error, ...detalle } = datos;
+    throw new ErrorApi(r.status, error ?? `El servidor respondió con un error (${r.status}).`, detalle);
+  }
   return datos;
 }
 
