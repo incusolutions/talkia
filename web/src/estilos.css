@@ -207,12 +207,13 @@ main {
 }
 
 /* Subtítulos, como en una videollamada */
+.pantalla { --yo-ancho: clamp(7rem, 18%, 11rem); }
 .subtitulos {
+  /* Entre el borde izquierdo y el recuadro «Tú», para que nunca quede debajo de él */
   position: absolute;
-  left: 50%;
+  left: 1rem;
+  right: calc(var(--yo-ancho) + 2rem);
   bottom: 1.25rem;
-  translate: -50% 0;
-  width: min(44rem, calc(100% - 13rem));
   display: grid;
   gap: 0.4rem;
   justify-items: center;
@@ -231,7 +232,7 @@ main {
   position: absolute;
   right: 1rem;
   bottom: 1rem;
-  width: clamp(7rem, 18%, 11rem);
+  width: var(--yo-ancho);
   aspect-ratio: 4 / 3;
   border-radius: 0.9rem;
   display: grid;
@@ -510,7 +511,7 @@ main {
   [data-fase='sala'] .pantalla { aspect-ratio: 4 / 3; min-height: 0; }
   /* La inicial sube y los subtítulos quedan debajo, sin taparla */
   [data-fase='llamada'] .pantalla { place-items: start center; padding-top: 7.5rem; }
-  .subtitulos { width: calc(100% - 2rem); bottom: 1rem; }
+  .subtitulos { right: 1rem; bottom: 1rem; }
   .yo { width: 5.5rem; top: 3.75rem; bottom: auto; }
   [data-fase='llamada'] .estado { top: 5.25rem; max-width: calc(100% - 8.5rem); }
   .dispositivos { grid-template-columns: minmax(0, 1fr); }

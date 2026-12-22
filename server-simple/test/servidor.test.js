@@ -217,6 +217,14 @@ test('la key del .env manda sobre la de la página, y una key rara se rechaza', 
   assert.equal((await rara.decir('Bonjour')).status, 400);
 });
 
+test('si el resumen viene vacío, lo pide una vez más', async (t) => {
+  const c = await preparar(t, [cumple, cumple, cumple, cumple, cumple, '', 'Muy bien hecho.']);
+  for (const texto of ['Bonjour', 'Un café', 'Un croissant', "C'est combien ?"]) await c.decir(texto);
+  const r = await c.decir("L'addition");
+  assert.equal(r.resumen, 'Muy bien hecho.');
+  assert.equal(c.recibidas.length, 7);
+});
+
 test('al llegar al máximo de turnos termina, aunque falle el resumen', async (t) => {
   const c = await preparar(t, [dice({ error: 'falta artículo' }), 400], { motor: { maxTurnos: 1 } });
   const r = await c.decir('Café');

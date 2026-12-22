@@ -10,7 +10,12 @@ IA arma el personaje, el saludo, los objetivos y el vocabulario. Trae dos situac
 de ejemplo: pedir en un café de París (francés) y comprar un boleto en el metro de
 Londres (inglés).
 
-> En construcción: falta la demo en línea.
+**Pruébalo en línea:** [talkia.emiliodev.com](https://talkia.emiliodev.com) (conectas tu
+propia cuenta gratis de OpenRouter en un clic).
+
+![Una llamada completa en «Au café»: Julien saluda, el alumno pide en francés, los objetivos se marcan con lo que dijo y al final sale el resumen en español](docs/talkia.gif)
+
+*Una clase completa, escrita en vez de hablada para el GIF. Va un poco más rápido que en la realidad.*
 
 ## Cómo funciona
 

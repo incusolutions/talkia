@@ -57,8 +57,14 @@ export function crearIA(config) {
       return { datos: null, modelo };
     },
 
+    /** El resumen final. Los modelos gratis a veces responden vacío: se pide una vez más. */
     async resumir(mensajes, apiKey, elegido) {
-      return (await completar(llamada('resumen', elegido), mensajes, apiKey)).texto.trim();
+      for (let intento = 1; intento <= 2; intento++) {
+        const r = await completar(llamada('resumen', elegido), mensajes, apiKey);
+        if (r.texto.trim()) return r.texto.trim();
+        console.warn(`Resumen vacío de ${r.modelo ?? 'la IA'} (intento ${intento})`);
+      }
+      return '';
     },
 
     /**
