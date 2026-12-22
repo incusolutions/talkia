@@ -6,11 +6,11 @@ usar el micrófono y OpenRouter no acepta el botón "Conectar".
 
 ```
 Visitante ──HTTPS──▶ Nginx ─┬─ /       → web/dist (la página compilada)
-                            └─ /api/…  → Node en 127.0.0.1:3001 (servicio talkia)
+                            └─ /api/…  → Node en 127.0.0.1:3001 (pm2)
 ```
 
-En los comandos, cambia `talkia.tu-dominio.com` por tu dominio y `TU-USUARIO` por tu
-usuario de GitHub.
+En los comandos, cambia `talkia.tu-dominio.com` por tu dominio. Se usa
+[pm2](https://pm2.keymetrics.io) para dejar Node siempre prendido.
 
 ## 0. El dominio
 
@@ -31,23 +31,24 @@ sudo apt install -y nodejs git
 
 ## 2. Descargar y compilar
 
-talkia corre con su propio usuario, sin permisos para tocar el resto del servidor.
+En `/var/www`, para que Nginx pueda leer la página compilada. La carpeta queda a nombre
+de tu usuario, el mismo que usa pm2.
 
 ```bash
-sudo useradd --system --home /opt/talkia --shell /usr/sbin/nologin talkia
-sudo git clone https://github.com/TU-USUARIO/talkia.git /opt/talkia
-sudo chown -R talkia:talkia /opt/talkia
-cd /opt/talkia
-sudo -u talkia npm ci
-sudo -u talkia npm run build -w web
+sudo mkdir -p /var/www/talkia
+sudo chown $USER:$USER /var/www/talkia
+git clone https://github.com/incusolutions/talkia.git /var/www/talkia
+cd /var/www/talkia
+npm ci
+npm run build -w web
 ```
 
 ## 3. El `.env`
 
 ```bash
-sudo -u talkia cp .env.example .env
-sudo -u talkia nano .env
-sudo chmod 600 .env            # solo el usuario talkia puede leerlo
+cp .env.example .env
+nano .env
+chmod 600 .env                 # solo tu usuario puede leerlo
 ```
 
 En el `.env` del VPS:
@@ -56,26 +57,60 @@ En el `.env` del VPS:
   conecta su propia cuenta de OpenRouter. Si pones la tuya, todos los visitantes gastan
   tus mensajes.
 - Pon `ORIGEN_WEB=https://talkia.tu-dominio.com`.
-- Si el puerto 3001 ya está ocupado, pon otro en `PUERTO=` y cámbialo también en el
-  archivo de Nginx (paso 5).
+- Si el puerto 3001 ya está ocupado (`sudo ss -ltnp | grep 3001`), pon otro en `PUERTO=`
+  y cámbialo también en el archivo de Nginx (paso 5).
 
-## 4. El servicio (Node siempre prendido)
+## 4. Node siempre prendido, con pm2
 
 ```bash
-sudo cp despliegue/talkia.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now talkia
-systemctl status talkia        # debe decir "active (running)"
+NODE_ENV=production pm2 start server-simple/src/index.js --name talkia
+pm2 save                       # que vuelva a arrancar si se reinicia el VPS
 curl localhost:3001/api/config # debe responder {"proveedor":"openrouter",...}
 ```
 
-Para ver el registro (turnos, errores): `journalctl -u talkia -f`.
+Si pm2 todavía no arranca solo al reiniciar el VPS, `pm2 startup` te da el comando
+para activarlo. Para ver el registro (turnos, errores): `pm2 logs talkia`.
 
 ## 5. Nginx
 
+Crea el sitio con `sudo nano /etc/nginx/sites-available/talkia` y pega esto, con tu
+dominio en `server_name`:
+
+```nginx
+server {
+    listen 80;
+    server_name talkia.tu-dominio.com;
+
+    # La página ya compilada (npm run build -w web).
+    root /var/www/talkia/web/dist;
+    index index.html;
+
+    # Archivos con huella en el nombre: no cambian nunca, se guardan un año.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # La API va al servidor Node, que solo escucha en esta máquina.
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;  # la IP real, para el límite por persona
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;                        # crear una situación con IA gratis tarda hasta ~1 min
+        client_max_body_size 64k;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+Luego actívalo:
+
 ```bash
-sudo cp despliegue/nginx-talkia.conf /etc/nginx/sites-available/talkia
-sudo sed -i 's/talkia.ejemplo.com/talkia.tu-dominio.com/' /etc/nginx/sites-available/talkia
 sudo ln -s /etc/nginx/sites-available/talkia /etc/nginx/sites-enabled/
 grep wasm /etc/nginx/mime.types   # si no sale nada, ver la nota de abajo
 sudo nginx -t                  # revisa que no haya errores antes de recargar
@@ -103,11 +138,11 @@ Abre `https://talkia.tu-dominio.com`: debe aparecer el botón **Conectar con Ope
 ## Actualizar a una versión nueva
 
 ```bash
-cd /opt/talkia
-sudo -u talkia git pull
-sudo -u talkia npm ci
-sudo -u talkia npm run build -w web
-sudo systemctl restart talkia
+cd /var/www/talkia
+git pull
+npm ci
+npm run build -w web
+pm2 restart talkia
 ```
 
 ## Si algo falla
@@ -115,7 +150,7 @@ sudo systemctl restart talkia
 | Síntoma | Dónde mirar |
 |---|---|
 | La página no abre | `sudo nginx -t` y `sudo tail /var/log/nginx/error.log` |
-| "No se pudo conectar con el servidor" | `systemctl status talkia` y `journalctl -u talkia -n 50` |
-| 502 Bad Gateway | El servicio está apagado o en otro puerto que el de Nginx |
+| "No se pudo conectar con el servidor" | `pm2 status` y `pm2 logs talkia --lines 50` |
+| 502 Bad Gateway | talkia está apagado en pm2 o en otro puerto que el de Nginx |
 | El micrófono no se activa | La dirección debe empezar con `https://` |
 | La voz no suena | El tipo `application/wasm` (nota del paso 5) |
