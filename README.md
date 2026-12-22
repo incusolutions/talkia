@@ -29,15 +29,18 @@ propia cuenta gratis de OpenRouter en un clic).
 
 - Node 20 o más nuevo.
 - Una cuenta de [OpenRouter](https://openrouter.ai), gratis. Los modelos «:free» no
-  necesitan crédito: 50 mensajes al día (1000 si alguna vez cargaste 10 dólares).
+  necesitan crédito: 50 mensajes al día.
   También sirve DeepSeek, o [Ollama](https://ollama.com) en tu computadora sin internet.
 - Chrome o Edge en una computadora (la primera vez descarga unos 380 MB de modelos,
   que quedan guardados en el navegador, y 63 MB más si usas el otro idioma).
 
 ## Instalación
 
+¿No programas, pero usas un asistente de IA como Claude Code, Codex o Cursor? Sigue
+[`INSTALAR-CON-IA.md`](INSTALAR-CON-IA.md): le pegas un mensaje y él lo instala por ti.
+
 ```bash
-git clone <este repo> talkia
+git clone https://github.com/incusolutions/talkia.git
 cd talkia
 npm install
 cp .env.example .env    # opcional: ver "Elegir la IA"
