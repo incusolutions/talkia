@@ -113,6 +113,70 @@ main {
 .estado:empty { display: none; }
 [data-fase='llamada'] .estado { bottom: auto; top: 4.75rem; }
 
+/* ---------- Antes de la llamada: qué se descarga y cómo va ---------- */
+.preparar {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgb(23 19 31 / 0.7);
+  backdrop-filter: blur(8px);
+}
+.preparar-tarjeta {
+  display: grid;
+  gap: 0.85rem;
+  width: min(100%, 32rem);
+  margin: auto;
+  padding: 1.4rem 1.5rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 1.25rem;
+}
+.preparar-tarjeta h2 { font-size: 1.3rem; line-height: 1.2; }
+.preparar-texto { color: var(--suave); }
+.preparar-nota { font-size: 0.875rem; color: var(--suave); text-wrap: pretty; }
+.preparar-nota:empty { display: none; }
+.descargas { display: grid; gap: 0.5rem; padding: 0; list-style: none; }
+.descarga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--superficie-alta);
+  border-radius: 0.8rem;
+}
+.descarga-texto { display: grid; line-height: 1.3; }
+.descarga-para { font-size: 0.85rem; color: var(--suave); text-wrap: pretty; }
+.descarga-estado { font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.descarga[data-estado='esperando'] .descarga-estado { font-weight: 400; color: var(--suave); }
+.descarga[data-estado='lista'] .descarga-estado { color: var(--acento); }
+.descarga[data-estado='lista'] .descarga-estado::before { content: '✓ '; }
+.descarga[data-estado='fallo'] .descarga-estado { color: var(--peligro-texto); }
+.descarga-barra {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.4rem;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--borde);
+  accent-color: var(--acento);
+}
+.descarga-barra::-webkit-progress-bar { background: var(--borde); }
+.descarga-barra::-webkit-progress-value { background: var(--acento); border-radius: 999px; }
+.descarga-barra::-moz-progress-bar { background: var(--acento); }
+.preparar-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.preparar-acciones .llamar { margin-top: 0; }
+.preparar-acciones .secundario { min-height: 3.4rem; border-radius: 999px; padding: 0 1.4rem; }
+.cancelar-preparar { justify-self: start; font-size: 0.9rem; color: var(--suave); }
+/* Mientras se prepara, la pantalla crece para que quepa el aviso, y el resumen no se ve gris */
+[data-preparando] .pantalla { min-height: 27rem; filter: none; }
+
 .avatar {
   width: clamp(6rem, 22%, 10rem);
   aspect-ratio: 1;
@@ -434,6 +498,10 @@ main {
   .barra .ia-info { max-width: 60%; }
   .pantalla, [data-fase='final'] .pantalla { aspect-ratio: 4 / 5; max-height: 60dvh; min-height: 0; }
   [data-fase='sala'] .pantalla { aspect-ratio: 4 / 3; min-height: 0; }
+  /* El aviso de descarga no cabe en la pantalla 4:3: la pantalla toma su alto */
+  main[data-preparando] .pantalla { aspect-ratio: auto; max-height: none; min-height: 0; }
+  main[data-preparando] .avatar { display: none; }
+  main[data-preparando] .preparar { position: relative; inset: auto; width: 100%; padding: 4.5rem 0.75rem 0.75rem; }
   /* La inicial sube y los subtítulos quedan debajo, sin taparla */
   [data-fase='llamada'] .pantalla { place-items: start center; padding-top: 7.5rem; }
   .subtitulos { width: calc(100% - 2rem); bottom: 1rem; }

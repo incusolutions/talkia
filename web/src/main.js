@@ -4,10 +4,11 @@ import './estilos.css';
 import { IDIOMAS } from '@talkia/shared/idiomas';
 import { SERVIDORES, crearFicha, crearSesion, enviarTurno, nombreModelo, usarClave, verConfig, verEstado } from './api.js';
 import { crearCreador } from './creador.js';
-import { crearOido } from './oido.js';
+import { MB_OIDO, MB_PROGRAMAS, MB_VOZ } from './modelos.js';
+import { crearOido, mensajeDeError, oidoPorDescargar, pedirPermiso } from './oido.js';
 import { conectar, leerClave, olvidarClave, terminarConexion } from './openrouter.js';
 import { borrarSituacion, exportarSituaciones, guardarSituacion, importarSituaciones, leerSituaciones } from './situaciones.js';
-import { crearVoz, pareceEspanol } from './voz.js';
+import { crearVoz, pareceEspanol, vozGuardada } from './voz.js';
 
 // Las mismas fichas que usa el servidor: una clase nueva aparece sola.
 const EJEMPLOS = Object.values(import.meta.glob('../../clases/*.json', { eager: true, import: 'default' }));
@@ -23,7 +24,8 @@ const ui = Object.fromEntries(
     'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'panel', 'situaciones', 'galeria', 'cuenta',
     'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'ia-info', 'ia-texto', 'desconectar', 'crear',
     'mis-acciones', 'nueva-situacion', 'editar-situacion', 'borrar-situacion', 'confirmar-borrar', 'confirmar-texto',
-    'si-borrar', 'no-borrar', 'mis-archivo', 'exportar', 'archivo-importar', 'mis-aviso'].map((id) => [id, $(id)]),
+    'si-borrar', 'no-borrar', 'mis-archivo', 'exportar', 'archivo-importar', 'mis-aviso', 'preparar', 'preparar-titulo',
+    'preparar-texto', 'descargas', 'preparar-nota', 'preparar-acciones', 'descargar', 'por-escrito', 'cancelar-preparar'].map((id) => [id, $(id)]),
 );
 
 let ficha = todas().find((f) => f.id === localStorage.getItem('clase')) ?? EJEMPLOS[0];
@@ -36,6 +38,8 @@ let sesion; // { id, cumplidos, frases: lo que dijo el alumno al lograr cada obj
 let ultimo = ''; // lo último que dijo el personaje, para "Oír de nuevo"
 let avisos = { voz: '', oido: '' }; // lo que se muestra en la etiqueta de estado
 let reloj; // intervalo del contador de la llamada
+let sinVoz = false; // empezó por escrito sin descargar la voz
+const mb = (bytes) => Math.round(bytes / 1e6);
 
 /** Crea un elemento. El texto va con textContent: nunca se interpreta como HTML. */
 function crear(etiqueta, clase, texto, idioma) {
@@ -167,7 +171,7 @@ function mostrarProfesor(texto) {
   ui['sub-texto'].textContent = texto;
   ui['sub-texto'].lang = espanol ? 'es' : ficha.idioma;
   ui['sub-texto'].classList.remove('pensando');
-  ui.oir.hidden = espanol; // la voz es francesa o inglesa: no lee el español
+  ui.oir.hidden = espanol || sinVoz; // la voz es francesa o inglesa: no lee el español
   ui.avatar.classList.remove('pensando');
   pintarSubtitulos();
   transcribir(profesor().nombre, texto, espanol ? 'es' : ficha.idioma);
@@ -253,8 +257,165 @@ async function actualizarEstado(texto, msTurno) {
   pintarDatos({ estado, msTurno });
 }
 
+// ---------- Preparar la llamada: qué se descarga (con permiso) y cómo va ----------
+
+let preparacion = 0; // cambia al empezar o cancelar; descarta lo que llegue de antes
+
+/** Nombre de la voz: "La voz de Julien", o "La voz del personaje" si la ficha no trae nombre. */
+const nombreVoz = () => (ficha.nombre_profesor ? `La voz de ${ficha.nombre_profesor}` : 'La voz del personaje');
+
+function filaDescarga(id, nombre, para, detalle) {
+  const li = crear('li', 'descarga');
+  li.dataset.parte = id;
+  const texto = crear('div', 'descarga-texto');
+  texto.append(crear('strong', '', nombre), crear('span', 'descarga-para', para));
+  const barra = crear('progress', 'descarga-barra');
+  barra.hidden = true;
+  li.append(texto, crear('span', 'descarga-estado', detalle), barra);
+  return li;
+}
+
+/** estado: 'esperando' | 'bajando' | 'preparando' | 'lista' | 'fallo'. Sin parte, la barra se mueve sola. */
+function pintarDescarga(id, estado, detalle, parte) {
+  const li = ui.descargas.querySelector(`[data-parte="${id}"]`);
+  if (!li) return;
+  li.dataset.estado = estado;
+  li.querySelector('.descarga-estado').textContent = detalle;
+  const barra = li.querySelector('progress');
+  barra.hidden = estado !== 'bajando' && estado !== 'preparando';
+  if (parte === undefined) barra.removeAttribute('value');
+  else barra.value = parte;
+}
+
+function abrirPreparar(acciones) {
+  ui['preparar-acciones'].hidden = !acciones;
+  ui.preparar.hidden = false;
+  ui.app.dataset.preparando = '';
+  ui.situaciones.inert = true; // no se cambia de situación mientras tanto
+  ui.empezar.disabled = ui.repetir.disabled = true;
+  ui.pantalla.scrollIntoView({ block: 'nearest' }); // en el celular, el botón queda lejos del aviso
+}
+
+function cerrarPreparar() {
+  ui.preparar.hidden = true;
+  delete ui.app.dataset.preparando;
+  ui.situaciones.inert = false;
+  ui.empezar.disabled = ui.repetir.disabled = false;
+}
+
+/** Empezar llamada: revisa qué falta. Si falta algo, dice qué es y pide permiso antes de bajarlo. */
+async function prepararLlamada() {
+  voz.desbloquear(); // dentro del clic: el navegador solo deja sonar audio así
+  const mio = ++preparacion;
+  avisar();
+  ui.empezar.disabled = ui.repetir.disabled = true;
+  const [conVoz, bytesOido] = await Promise.all([
+    vozGuardada(ficha.idioma),
+    oidoPorDescargar().catch(() => MB_OIDO * 1e6), // si no se puede revisar, se avisa igual
+  ]);
+  ui.empezar.disabled = ui.repetir.disabled = false;
+  if (mio !== preparacion) return;
+  if (conVoz && !bytesOido) return descargarYEmpezar();
+
+  ui['preparar-titulo'].textContent = 'Antes de tu primera llamada';
+  ui['preparar-texto'].textContent = 'Para hablar por voz, talkia descarga en tu navegador:';
+  ui.descargas.replaceChildren(
+    ...(conVoz ? [] : [filaDescarga('voz', nombreVoz(), 'Para que oigas al personaje.', `${MB_VOZ} MB`)]),
+    ...(bytesOido
+      ? [filaDescarga('oido', 'El oído', 'Convierte tu voz en texto aquí mismo: tu audio no sale de tu computadora.', `${mb(bytesOido)} MB`)]
+      : []),
+  );
+  const total = (conVoz ? 0 : MB_VOZ) + mb(bytesOido) + MB_PROGRAMAS;
+  ui['preparar-nota'].textContent =
+    `En total, unos ${total} MB con los programas que los hacen funcionar. Es solo la primera vez: ` +
+    'después quedan guardados en este navegador. Con wifi tarda de 1 a 3 minutos.';
+  abrirPreparar(true);
+  ui.descargar.focus({ preventScroll: true });
+}
+
+/** Baja y prepara la voz y el oído, pide el micrófono, y empieza la llamada cuando todo está listo. */
+async function descargarYEmpezar() {
+  const mio = ++preparacion;
+  sinVoz = false;
+  voz.preparar(ficha.idioma);
+  ui['preparar-titulo'].textContent = 'Preparando la llamada';
+  ui['preparar-texto'].textContent = `${profesor().nombre} te saludará cuando todo esté listo.`;
+  ui['preparar-nota'].textContent = '';
+  ui.descargas.replaceChildren(
+    filaDescarga('microfono', 'El micrófono', 'Para que puedas hablar.', 'Esperando tu permiso'),
+    filaDescarga('voz', nombreVoz(), 'Para que oigas al personaje.', 'Preparando…'),
+    filaDescarga('oido', 'El oído', 'Para entender lo que dices.', 'Después del micrófono'),
+  );
+  pintarDescarga('voz', 'preparando', 'Preparando…');
+  abrirPreparar(false);
+
+  const vozLista = voz.cuandoEsteLista().then(
+    () => (pintarDescarga('voz', 'lista', 'Lista'), true),
+    () => (pintarDescarga('voz', 'fallo', 'No cargó: tendrás subtítulos'), false),
+  );
+
+  let problema = ''; // se muestra en la llamada si algo no funcionó
+  let conOido = false;
+  try {
+    await pedirPermiso(ui.microfonos.value);
+    pintarDescarga('microfono', 'lista', 'Listo');
+  } catch (error) {
+    problema = mensajeDeError(error);
+    pintarDescarga('microfono', 'fallo', 'Sin permiso');
+    pintarDescarga('oido', 'fallo', 'No hace falta: seguirás por escrito');
+  }
+  if (mio !== preparacion) return;
+  if (!problema) {
+    pintarDescarga('oido', 'bajando', 'Revisando…');
+    conOido = await oido
+      .precargar((hecho, total) => {
+        if (mio !== preparacion) return;
+        if (hecho < total) pintarDescarga('oido', 'bajando', `${mb(hecho)} de ${mb(total)} MB`, hecho / total);
+        else pintarDescarga('oido', 'preparando', 'Preparando… unos segundos');
+      })
+      .then(
+        () => (pintarDescarga('oido', 'lista', 'Listo'), true),
+        () => {
+          problema = 'No se pudo cargar el oído. Sigue por escrito o prueba de nuevo más tarde.';
+          pintarDescarga('oido', 'fallo', 'No cargó: seguirás por escrito');
+          return false;
+        },
+      );
+  }
+  await vozLista;
+  if (mio !== preparacion) return;
+
+  cerrarPreparar();
+  ui.microfono.ariaPressed = String(conOido);
+  ui.microfono.title = conOido ? 'Silenciar el micrófono' : 'Activar el micrófono';
+  await empezar();
+  if (!conOido) {
+    abrirTeclado(true);
+    if (problema) avisar(problema);
+  }
+}
+
+/** Sin descargar nada: con subtítulos y teclado. La voz suena solo si ya estaba guardada. */
+async function empezarPorEscrito() {
+  preparacion++;
+  cerrarPreparar();
+  ui.microfono.ariaPressed = 'false';
+  ui.microfono.title = 'Activar el micrófono';
+  sinVoz = !(await vozGuardada(ficha.idioma));
+  if (!sinVoz) voz.preparar(ficha.idioma);
+  await empezar();
+  abrirTeclado(true);
+}
+
+function cancelarPreparar() {
+  preparacion++;
+  voz.cancelarCarga();
+  oido.cancelarCarga();
+  cerrarPreparar();
+  ui.empezar.focus({ preventScroll: true });
+}
+
 async function empezar() {
-  voz.preparar(ficha.idioma); // dentro del clic: el navegador solo deja sonar audio así
   medidas = {};
   oidoPendiente = '';
   ocupar(true);
@@ -326,7 +487,7 @@ function mostrarUltimo() {
   ui['sub-texto'].textContent = ultimo;
   ui['sub-texto'].classList.remove('pensando');
   ui.avatar.classList.remove('pensando');
-  ui.oir.hidden = ui['sub-texto'].lang === 'es';
+  ui.oir.hidden = ui['sub-texto'].lang === 'es' || sinVoz;
 }
 
 function terminar(resumen) {
@@ -354,6 +515,10 @@ function abrirTeclado(abierto) {
 
 const voz = crearVoz({
   alCambiar({ estado, parte }) {
+    if (estado === 'cargando' && !ui.preparar.hidden) {
+      if (parte < 1) pintarDescarga('voz', 'bajando', `${Math.round(parte * MB_VOZ)} de ${MB_VOZ} MB`, parte);
+      else pintarDescarga('voz', 'preparando', 'Preparando…');
+    }
     pintarEstado({
       voz: {
         cargando:
@@ -374,7 +539,7 @@ const voz = crearVoz({
 let yaHablo = false; // la primera vez se explica que puede hablar cuando quiera
 
 const oido = crearOido({
-  alCambiar({ estado, parte, mensaje }) {
+  alCambiar({ estado, parte, hecho, total, mensaje }) {
     const apagado = estado === 'apagado' || estado === 'fallo';
     if (estado === 'fallo') ui.microfono.ariaPressed = 'false';
     ui.microfono.classList.toggle('cargando', estado === 'cargando');
@@ -386,7 +551,7 @@ const oido = crearOido({
         apagado: '',
         cargando:
           parte < 1
-            ? `Cargando el micrófono: ${Math.floor(parte * 100)} %. La primera vez tarda más.`
+            ? `Descargando el oído: ${mb(hecho)} de ${mb(total)} MB. Solo la primera vez.`
             : 'Preparando el micrófono…',
         escuchando: yaHablo ? '' : 'Te escucho. Habla cuando quieras.',
         hablando: '',
@@ -579,8 +744,11 @@ ui['si-borrar'].addEventListener('click', () => {
   elegir(EJEMPLOS[0]);
 });
 ui.desconectar.addEventListener('click', soltarClave);
-ui.empezar.addEventListener('click', empezar);
-ui.repetir.addEventListener('click', empezar);
+ui.empezar.addEventListener('click', prepararLlamada);
+ui.repetir.addEventListener('click', prepararLlamada);
+ui.descargar.addEventListener('click', descargarYEmpezar);
+ui['por-escrito'].addEventListener('click', empezarPorEscrito);
+ui['cancelar-preparar'].addEventListener('click', cancelarPreparar);
 ui.formulario.addEventListener('submit', (evento) => {
   evento.preventDefault();
   const texto = ui.texto.value.trim();

@@ -1,4 +1,15 @@
 // Voz del profesor: pide el audio al worker y lo reproduce frase por frase.
+import { IDIOMAS } from '@talkia/shared/idiomas';
+import { CACHE_VOZ } from './modelos.js';
+
+/** Si la voz de ese idioma ya está guardada en este navegador. */
+export async function vozGuardada(idioma) {
+  try {
+    return Boolean(await (await caches.open(CACHE_VOZ)).match(IDIOMAS[idioma].voz));
+  } catch {
+    return false; // sin Cache API
+  }
+}
 
 /**
  * La voz es francesa o inglesa: leería mal la ayuda en español (nivel 3), que queda solo escrita.
@@ -36,12 +47,14 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
   let salida = ''; // altavoz elegido; '' es el predeterminado
   let idioma; // el de la voz cargada o cargándose
   const sonando = new Set();
+  let espera; // { promesa, resolver, rechazar } de la carga en curso
 
   function recibir({ data }) {
     if (data.tipo === 'progreso') {
       alCambiar({ estado: 'cargando', parte: data.parte });
     } else if (data.tipo === 'lista') {
       lista = true;
+      espera?.resolver();
       alCambiar({ estado: 'lista' });
       if (pendiente) hablar(pendiente);
     } else if (data.tipo === 'fallo') {
@@ -56,7 +69,23 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
     worker?.terminate();
     worker = undefined; // permite volver a intentarlo
     lista = false;
+    espera?.rechazar(new Error(mensaje));
     alCambiar({ estado: 'fallo' });
+  }
+
+  /** Una promesa que se cumple cuando la voz está lista (o falla). */
+  function cuandoEsteLista() {
+    if (lista) return Promise.resolve();
+    return espera?.promesa ?? Promise.reject(new Error('La voz no se está cargando'));
+  }
+
+  /** Crea o reanuda el audio. Llamar dentro de un clic: el navegador no deja sonar audio sin uno. */
+  function desbloquear() {
+    if (!contexto) {
+      contexto = new AudioContext();
+      if (salida) cambiarSalida(salida);
+    }
+    contexto.resume();
   }
 
   function reproducir({ audio, frecuencia }) {
@@ -83,16 +112,15 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
    * idioma: 'fr' | 'en'. Si cambia, se carga la otra voz (la anterior queda guardada en el navegador).
    */
   function preparar(nuevoIdioma) {
-    if (!contexto) {
-      contexto = new AudioContext();
-      if (salida) cambiarSalida(salida);
-    }
-    contexto.resume();
+    desbloquear();
     if (worker && nuevoIdioma === idioma) return;
     callar();
     worker?.terminate();
     lista = false;
     idioma = nuevoIdioma;
+    espera = {};
+    espera.promesa = new Promise((resolver, rechazar) => Object.assign(espera, { resolver, rechazar }));
+    espera.promesa.catch(() => {}); // quien la necesite la espera con cuandoEsteLista()
     worker = new Worker(new URL('./voz.worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = recibir;
     worker.onerror = (evento) => fallar(evento.message);
@@ -128,5 +156,13 @@ export function crearVoz({ alCambiar, alSonar, alHablar = () => {} }) {
     contexto?.setSinkId?.(id).catch((error) => console.warn('No se pudo cambiar el altavoz:', error));
   }
 
-  return { preparar, hablar, callar, cambiarSalida };
+  /** Corta una carga a medias (si cancela la preparación). Lo ya bajado queda guardado. */
+  function cancelarCarga() {
+    if (lista || !worker) return;
+    worker.terminate();
+    worker = undefined;
+    espera?.rechazar(new Error('Cancelada'));
+  }
+
+  return { preparar, desbloquear, cuandoEsteLista, cancelarCarga, hablar, callar, cambiarSalida };
 }

@@ -12,8 +12,8 @@ import urlDatosFonemas from '@diffusionstudio/piper-wasm/build/piper_phonemize.d
 import { IDIOMAS } from '@talkia/shared/idiomas';
 import { FRASES_POR_FONEMIZADOR, unirVocales } from './fonemas.js';
 import { ARCHIVOS_ONNX } from './oido.js';
+import { CACHE_VOZ as CACHE } from './modelos.js';
 
-const CACHE = 'voz-piper-v1';
 // Más de 1 alarga los sonidos: 1,1 ≈ 10 % más lento, para nivel A1.
 const LENTITUD = 1.1;
 

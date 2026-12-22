@@ -1,6 +1,8 @@
 // Micrófono del alumno: Silero VAD detecta cuándo empieza y termina de hablar,
 // y el worker convierte ese audio en texto. El audio no sale del navegador.
 import { MicVAD } from '@ricky0123/vad-web';
+import { modelDownload } from './earshot/modelstore.ts';
+import { MODELO_OIDO } from './modelos.js';
 
 // Silencio que cierra el turno. Alto a propósito: un principiante hace pausas
 // a mitad de frase ("I'd like... um... a coffee").
@@ -24,6 +26,7 @@ export const tienePalabras = (texto) => /\p{L}|\p{N}/u.test(texto);
 export function crearOido({ alCambiar, alHablar, alOir }) {
   let worker;
   let carga; // promesa: el modelo se carga una sola vez
+  let cargado = false;
   let vad; // { flujo, detector } mientras escucha
   let intento = 0; // cambia al encender o apagar; descarta lo que llegue de antes
   let porTranscribir = 0;
@@ -34,8 +37,8 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
       worker = new Worker(new URL('./oido.worker.js', import.meta.url), { type: 'module' });
       worker.onerror = (evento) => rechazar(new Error(evento.message));
       worker.onmessage = ({ data }) => {
-        if (data.tipo === 'progreso') avisarCarga(data.parte);
-        else if (data.tipo === 'lista') resolver();
+        if (data.tipo === 'progreso') avisarCarga(data);
+        else if (data.tipo === 'lista') (cargado = true), resolver();
         else if (data.tipo === 'fallo') rechazar(new Error('No cargó el modelo'));
         else recibirTexto(data);
       };
@@ -49,8 +52,27 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
   }
 
   let cargando = false;
-  function avisarCarga(parte) {
-    if (cargando) alCambiar({ estado: 'cargando', parte });
+  let alAvanzar; // el de precargar(), mientras se prepara la llamada
+  function avisarCarga({ parte, hecho, total }) {
+    alAvanzar?.(hecho, total);
+    if (cargando) alCambiar({ estado: 'cargando', parte, hecho, total });
+  }
+
+  /** Carga el modelo sin encender el micrófono. alAvanzarCarga(hecho, total) en bytes. */
+  async function precargar(alAvanzarCarga) {
+    alAvanzar = alAvanzarCarga;
+    try {
+      await cargarModelo();
+    } finally {
+      alAvanzar = undefined;
+    }
+  }
+
+  /** Corta una carga a medias (por ejemplo, si cancela la preparación). Lo ya bajado queda guardado. */
+  function cancelarCarga() {
+    if (vad || cargado) return;
+    worker?.terminate();
+    carga = undefined;
   }
 
   function recibirTexto({ texto, ms }) {
@@ -122,16 +144,7 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
   function fallar(error) {
     cargando = false;
     console.error('No se pudo encender el micrófono:', error);
-    const mensajes = {
-      NotAllowedError:
-        'El navegador no tiene permiso para usar el micrófono. Actívalo junto a la dirección de la página.',
-      NotFoundError: 'No se encontró ningún micrófono.',
-      OverconstrainedError: 'No se encontró el micrófono elegido. Elige otro en la lista.',
-    };
-    alCambiar({
-      estado: 'fallo',
-      mensaje: mensajes[error.name] ?? 'No se pudo preparar el micrófono. Puedes seguir por escrito.',
-    });
+    alCambiar({ estado: 'fallo', mensaje: mensajeDeError(error) });
   }
 
   function apagar() {
@@ -142,5 +155,26 @@ export function crearOido({ alCambiar, alHablar, alOir }) {
     alCambiar({ estado: 'apagado' });
   }
 
-  return { encender, apagar };
+  return { encender, apagar, precargar, cancelarCarga };
+}
+
+/** Bytes del oído que faltan por descargar en este navegador (0 si ya está guardado). */
+export const oidoPorDescargar = () => modelDownload(MODELO_OIDO);
+
+/** Pide permiso para el micrófono y lo suelta enseguida. Así el aviso del navegador sale antes de la llamada. */
+export async function pedirPermiso(microfono) {
+  const flujo = await navigator.mediaDevices.getUserMedia({
+    audio: microfono ? { deviceId: { exact: microfono } } : true,
+  });
+  for (const pista of flujo.getTracks()) pista.stop();
+}
+
+export function mensajeDeError(error) {
+  const mensajes = {
+    NotAllowedError:
+      'El navegador no tiene permiso para usar el micrófono. Actívalo junto a la dirección de la página.',
+    NotFoundError: 'No se encontró ningún micrófono.',
+    OverconstrainedError: 'No se encontró el micrófono elegido. Elige otro en la lista.',
+  };
+  return mensajes[error.name] ?? 'No se pudo preparar el micrófono. Puedes seguir por escrito.';
 }
