@@ -5,3 +5,7 @@ dist/
 !.env.example
 .DS_Store
 *.log
+
+# Notas locales para Claude Code (no van al repo)
+CLAUDE.md
+.claude/
