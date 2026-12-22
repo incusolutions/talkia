@@ -185,7 +185,12 @@ test('OpenRouter sin key en el .env: cada persona conecta la suya', async (t) =>
   const env = {}; // sin ninguna key: OpenRouter y conectar
   const sinKey = await preparar(t, [], { env });
   assert.deepEqual(await sinKey.pedir('/api/config'), {
-    status: 200, proveedor: 'openrouter', nombre: 'OpenRouter', modelo: 'nvidia/nemotron-3.5-super-vl:free', conectar: true,
+    status: 200,
+    proveedor: 'openrouter',
+    nombre: 'OpenRouter',
+    modelo: 'nvidia/nemotron-3.5-super-vl:free',
+    modelos: ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'],
+    conectar: true,
   });
   const r = await sinKey.pedir('/api/sesiones', { claseId: 'au-cafe' });
   assert.equal(r.status, 401);
@@ -321,6 +326,32 @@ test('rechaza pedidos y fichas no válidos', async (t) => {
   assert.equal(mala.status, 400);
   assert.match(mala.error, /La situación tiene errores/);
   assert.equal(c.recibidas.length, 0);
+});
+
+test('la persona elige el modelo: va primero y los demás quedan de respaldo', async (t) => {
+  const env = { OPENROUTER_API_KEY: 'sk-or-del-env-123456789012', MODELO: 'uno:free,dos:free,tres:free' };
+  const c = await preparar(t, [cumple, cumple, JSON.stringify(creada)], { env });
+  assert.deepEqual((await c.pedir('/api/config')).modelos, ['uno:free', 'dos:free', 'tres:free']);
+
+  const sesion = await c.pedir('/api/sesiones', { claseId: 'au-cafe', modelo: 'dos:free' });
+  assert.equal(sesion.status, 201);
+  const turno = (texto) => c.pedir(`/api/sesiones/${sesion.sesionId}/turnos`, { texto });
+  await turno('Bonjour');
+  await turno('Un café');
+  for (const r of c.recibidas) {
+    assert.equal(r.model, 'dos:free');
+    assert.deepEqual(r.models, ['dos:free', 'uno:free', 'tres:free']);
+  }
+  // Crear una situación también usa el elegido.
+  assert.equal((await c.pedir('/api/situaciones', { ...pedido, modelo: 'tres:free' })).status, 201);
+  assert.equal(c.recibidas[2].model, 'tres:free');
+
+  // Uno que no está en la lista del servidor (por ejemplo, uno de pago) se rechaza sin llamar a la IA.
+  const caro = await c.pedir('/api/sesiones', { claseId: 'au-cafe', modelo: 'openai/gpt-6-luna-pro' });
+  assert.equal(caro.status, 400);
+  assert.match(caro.error, /no está disponible/);
+  assert.equal((await c.pedir('/api/situaciones', { ...pedido, modelo: 'otro' })).status, 400);
+  assert.equal(c.recibidas.length, 3);
 });
 
 test('detrás de Nginx, el límite cuenta a cada persona por su IP real', async (t) => {

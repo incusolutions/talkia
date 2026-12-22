@@ -10,6 +10,28 @@ const PENDIENTE = 'openrouter-pendiente'; // { verificador, estado } mientras se
 export const leerClave = () => localStorage.getItem(GUARDADA) ?? '';
 export const olvidarClave = () => localStorage.removeItem(GUARDADA);
 
+/**
+ * Cuánto lleva gastado la persona y cuántos mensajes gratis le quedan hoy. Lo pide el navegador
+ * directo a OpenRouter con la key de la persona (no pasa por el servidor de talkia).
+ * → { gratis: { usados, limite, quedan } | null, gastoHoy, gastoMes, credito: número | null }
+ */
+export async function verCuenta(clave) {
+  const pedir = async (ruta) => {
+    const r = await fetch(`https://openrouter.ai/api/v1/${ruta}`, { headers: { authorization: `Bearer ${clave}` } });
+    if (!r.ok) throw Object.assign(new Error(`OpenRouter respondió ${r.status}`), { status: r.status });
+    return (await r.json()).data;
+  };
+  // El crédito puede no estar disponible para todas las keys: si falla, solo no se muestra.
+  const [key, creditos] = await Promise.all([pedir('key'), pedir('credits').catch(() => null)]);
+  const gratis = key.free_model_daily_requests;
+  return {
+    gratis: gratis ? { usados: gratis.used, limite: gratis.limit, quedan: gratis.remaining } : null,
+    gastoHoy: key.usage_daily ?? 0,
+    gastoMes: key.usage_monthly ?? 0,
+    credito: creditos ? Math.max(0, creditos.total_credits - creditos.total_usage) : null,
+  };
+}
+
 const base64url = (bytes) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const azar = () => base64url(crypto.getRandomValues(new Uint8Array(32)));

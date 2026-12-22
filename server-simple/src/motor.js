@@ -33,9 +33,17 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
     return sesion;
   }
 
-  async function crearResumen({ ficha, historial, errores }, apiKey) {
+  /** El modelo que eligió la persona tiene que estar en la lista del servidor. */
+  function revisarElegido(elegido) {
+    if (elegido && !ia.modelos.includes(elegido)) {
+      throw new ErrorClase(400, 'Ese modelo no está disponible en este servidor. Elige otro en el panel de la IA.');
+    }
+    return elegido ?? null;
+  }
+
+  async function crearResumen({ ficha, historial, errores, elegido }, apiKey) {
     try {
-      const resumen = await modelo.resumir(mensajesResumen({ ficha, historial, errores }), apiKey);
+      const resumen = await modelo.resumir(mensajesResumen({ ficha, historial, errores }), apiKey, elegido);
       if (resumen) return resumen;
     } catch (error) {
       console.error('Falló el resumen:', error.cause?.message ?? error.message);
@@ -45,15 +53,17 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
 
   return {
     /** Lo que la página necesita saber. Nunca incluye la key. */
-    ia: { proveedor: ia.proveedor, nombre: ia.nombre, modelo: ia.modelos[0], conectar: ia.conectar },
+    // modelos: entre cuáles puede elegir la persona (el primero es el de siempre).
+    ia: { proveedor: ia.proveedor, nombre: ia.nombre, modelo: ia.modelos[0], modelos: ia.modelos, conectar: ia.conectar },
 
     // apiKey: la de la persona, si conectó su cuenta en la página. No se guarda en la sesión.
     /**
      * Desde una ficha de /clases (claseId) o desde una que trae la página (ficha,
      * ya validada): las situaciones que crea cada persona viven en su navegador.
      */
-    async crearSesion({ claseId, ficha: propia }, { apiKey } = {}) {
+    async crearSesion({ claseId, ficha: propia }, { apiKey, modelo: elegido } = {}) {
       if (ia.conectar && !apiKey) throw new FaltaConectar();
+      elegido = revisarElegido(elegido);
       const ficha = propia ?? (await cargarFicha(claseId));
       borrarVencidas();
       const sesionId = randomUUID();
@@ -65,6 +75,7 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
         nivelAyuda: 0,
         turnos: 0,
         terminado: false,
+        elegido, // el modelo que eligió la persona, para toda la llamada
         ultimoUso: Date.now(),
       });
       return { sesionId, saludo: ficha.saludo_inicial };
@@ -78,7 +89,7 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
       sesion.ultimoUso = Date.now();
 
       // Si la IA no está disponible, esto lanza y la sesión queda intacta.
-      const { datos, modelo: usado } = await modelo.responder(mensajesTurno({ ...sesion, texto }), apiKey);
+      const { datos, modelo: usado } = await modelo.responder(mensajesTurno({ ...sesion, texto }), apiKey, sesion.elegido);
       sesion.modelo = usado;
       sesion.turnos++;
 
@@ -101,9 +112,14 @@ export function crearMotor({ ia, maxTurnos = 60 }) {
     },
 
     /** Crea una situación nueva con la IA a partir de lo que pide la persona. No la guarda. → { ficha, modelo } */
-    async crearFicha({ descripcion, idioma, nivel }, { apiKey } = {}) {
+    async crearFicha({ descripcion, idioma, nivel, modelo: elegido }, { apiKey } = {}) {
       if (ia.conectar && !apiKey) throw new FaltaConectar();
-      const { datos: creada, modelo: usado } = await modelo.crearFicha(mensajesCrearFicha({ descripcion, idioma, nivel }), apiKey);
+      elegido = revisarElegido(elegido);
+      const { datos: creada, modelo: usado } = await modelo.crearFicha(
+        mensajesCrearFicha({ descripcion, idioma, nivel }),
+        apiKey,
+        elegido,
+      );
       if (!creada) {
         throw new ErrorClase(502, 'La IA no logró armar la situación. Intenta de nuevo o descríbela con otras palabras.');
       }

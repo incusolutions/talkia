@@ -3,11 +3,12 @@ import '@fontsource/kalam/400.css';
 import './estilos.css';
 import { IDIOMAS } from '@talkia/shared/idiomas';
 import { agregarEnlace, explicarError } from './avisos.js';
-import { SERVIDORES, crearFicha, crearSesion, enviarTurno, nombreModelo, usarClave, verConfig, verEstado } from './api.js';
+import { SERVIDORES, crearFicha, crearSesion, enviarTurno, usarClave, verConfig, verEstado } from './api.js';
 import { crearCreador } from './creador.js';
 import { MB_OIDO, MB_PROGRAMAS, MB_VOZ } from './modelos.js';
 import { crearOido, mensajeDeError, oidoPorDescargar, pedirPermiso } from './oido.js';
 import { conectar, leerClave, olvidarClave, terminarConexion } from './openrouter.js';
+import { crearPanelIA } from './panel-ia.js';
 import { borrarSituacion, exportarSituaciones, guardarSituacion, importarSituaciones, leerSituaciones } from './situaciones.js';
 import { crearVoz, pareceEspanol, vozGuardada } from './voz.js';
 
@@ -23,7 +24,7 @@ const ui = Object.fromEntries(
     'sub-alumno', 'sub-texto', 'oir', 'yo', 'dispositivos', 'microfonos', 'campo-altavoz', 'altavoces', 'controles',
     'microfono', 'con-subtitulos', 'con-teclado', 'colgar', 'formulario', 'texto', 'aviso', 'mision', 'mision-cabecera', 'mision-titulo',
     'mision-detalle', 'empezar', 'final', 'resumen', 'repetir', 'titulo', 'nivel', 'panel', 'situaciones', 'galeria', 'cuenta',
-    'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'ia-info', 'ia-texto', 'desconectar', 'crear',
+    'objetivos', 'mensajes', 'servidor', 'datos', 'conexion', 'conectar', 'crear',
     'mis-acciones', 'nueva-situacion', 'editar-situacion', 'borrar-situacion', 'confirmar-borrar', 'confirmar-texto',
     'si-borrar', 'no-borrar', 'mis-archivo', 'exportar', 'archivo-importar', 'mis-aviso', 'preparar', 'preparar-titulo',
     'preparar-texto', 'descargas', 'preparar-nota', 'preparar-acciones', 'descargar', 'por-escrito', 'cancelar-preparar'].map((id) => [id, $(id)]),
@@ -31,7 +32,7 @@ const ui = Object.fromEntries(
 
 let ficha = todas().find((f) => f.id === localStorage.getItem('clase')) ?? EJEMPLOS[0];
 let servidor = SERVIDORES[0].url;
-let ia; // lo que dice /api/config: { proveedor, nombre, modelo, conectar }
+let ia; // lo que dice /api/config: { proveedor, nombre, modelo, modelos, conectar }
 let medidas = {}; // { estado, msOido, msTurno, msVoz } para el panel de depuración
 let ocupada = false; // hay una petición en curso
 let oidoPendiente = ''; // lo que el alumno dijo mientras tanto
@@ -187,17 +188,12 @@ function pintarConexion() {
   pintarIA();
 }
 
-/** Con qué IA habla el personaje: proveedor, modelo y de quién es la key. */
+/** La pastilla de la IA (modelo y mensajes gratis) y su panel. */
+const panelIA = crearPanelIA({ leerClave, alDesconectar: () => soltarClave() });
+
+/** Con qué IA habla el personaje. modeloUsado: el que respondió el último turno. */
 function pintarIA(modeloUsado) {
-  const conectada = Boolean(ia?.conectar && leerClave());
-  ui['ia-info'].hidden = !ia || (ia.conectar && !conectada);
-  ui.desconectar.hidden = !conectada;
-  if (!ia) return;
-  const modelo = nombreModelo(modeloUsado ?? ia.modelo);
-  const cuenta = conectada ? 'tu cuenta' : 'key del servidor';
-  // Corto en la barra; la frase completa al pasar el mouse
-  ui['ia-texto'].textContent = `${ia.nombre}: ${modelo}, ${cuenta}`;
-  ui['ia-info'].title = `IA: ${ia.nombre}, ${modeloUsado ? 'respondió' : 'modelo'} ${modelo}, ${conectada ? 'con tu cuenta' : 'con la key del servidor'}.`;
+  panelIA.pintar(ia, { conectada: Boolean(ia?.conectar && leerClave()), usado: modeloUsado });
 }
 
 async function cargarConfig() {
@@ -226,6 +222,7 @@ function avisar(mensaje, enlace) {
 function avisarError(error) {
   const { texto, enlace } = explicarError(error);
   avisar(texto, enlace);
+  if (error.detalle?.codigo === 'sin-gratis-hoy') panelIA.actualizar({ forzar: true }); // la pastilla lo muestra
 }
 
 function ocupar(ocupado) {
@@ -425,7 +422,8 @@ async function empezar() {
   ocupar(true);
   avisar();
   try {
-    const { sesionId, saludo } = await crearSesion(servidor, esPropia(ficha) ? { ficha } : { claseId: ficha.id });
+    const origen = esPropia(ficha) ? { ficha } : { claseId: ficha.id };
+    const { sesionId, saludo } = await crearSesion(servidor, { ...origen, modelo: panelIA.elegido() });
     sesion = { id: sesionId, cumplidos: 0, frases: [] };
     ui.mensajes.replaceChildren();
     ui['sub-alumno'].hidden = true;
@@ -477,6 +475,7 @@ async function decir(texto) {
     abrirTeclado(true);
   } finally {
     ocupar(false);
+    panelIA.actualizar(); // cuántos mensajes gratis quedan (como mucho cada 10 s)
   }
 
   if (oidoPendiente && sesion?.id === id) {
@@ -637,10 +636,12 @@ function elegir(nueva) {
 const creador = crearCreador({
   generar: async (pedido) => {
     try {
-      return await crearFicha(servidor, pedido);
+      return await crearFicha(servidor, { ...pedido, modelo: panelIA.elegido() });
     } catch (error) {
       if (error.status === 401) soltarClave();
       throw error;
+    } finally {
+      panelIA.actualizar();
     }
   },
   alGuardar: (nueva) => {
@@ -747,7 +748,6 @@ ui['si-borrar'].addEventListener('click', () => {
   propias = borrarSituacion(ficha.id);
   elegir(EJEMPLOS[0]);
 });
-ui.desconectar.addEventListener('click', soltarClave);
 ui.empezar.addEventListener('click', prepararLlamada);
 ui.repetir.addEventListener('click', prepararLlamada);
 ui.descargar.addEventListener('click', descargarYEmpezar);

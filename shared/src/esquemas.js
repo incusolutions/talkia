@@ -41,10 +41,14 @@ export const esquemaFicha = z.strictObject({
 export const esquemaFichaCreada = esquemaFicha.omit({ id: true, idioma: true, nivel: true });
 
 /** Lo que pide la persona para crear una situación. */
+// El modelo que eligió la persona en la página (opcional). El motor revisa que esté permitido.
+export const esquemaModeloElegido = z.string().trim().min(1).max(120).optional();
+
 export const esquemaPedidoFicha = z.object({
   descripcion: z.string().trim().min(10, 'Cuenta un poco más: al menos 10 letras').max(600),
   idioma: esquemaFicha.shape.idioma,
   nivel: esquemaFicha.shape.nivel,
+  modelo: esquemaModeloElegido,
 });
 
 // Lo que devuelve DeepSeek en cada turno. Sin transformaciones, para que

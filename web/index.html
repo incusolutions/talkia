@@ -13,11 +13,11 @@
     <main id="app" data-fase="sala">
       <header class="barra">
         <p class="marca">talkia</p>
-        <p id="ia-info" class="ia-info" hidden>
+        <button id="ia-info" class="ia-info" type="button" aria-haspopup="dialog" hidden>
           <span class="ia-punto" aria-hidden="true"></span>
           <span id="ia-texto"></span>
-          <button id="desconectar" class="enlace" type="button" hidden>Desconectar</button>
-        </p>
+          <span id="ia-gratis" class="ia-gratis" hidden></span>
+        </button>
       </header>
 
       <section class="escenario" aria-label="Llamada">
@@ -263,6 +263,36 @@
         </p>
       </footer>
       <!-- Antes de la llamada: qué se descarga (se pide permiso) y cómo va -->
+      <dialog id="panel-ia" class="preparar panel-ia" aria-labelledby="panel-ia-titulo">
+        <h2 id="panel-ia-titulo">Tu IA</h2>
+        <label id="campo-modelo" class="campo">
+          Quién da vida al personaje
+          <select id="modelo-ia"></select>
+          <span class="preparar-nota">Automático usa el primero que esté libre y, si está saturado, pasa al siguiente. El cambio vale desde la próxima llamada.</span>
+        </label>
+        <section id="cuenta-openrouter" class="cuenta-ia" aria-labelledby="cuenta-titulo" hidden>
+          <h3 id="cuenta-titulo">Tu cuenta de OpenRouter</h3>
+          <div id="bloque-gratis" class="gratis" hidden>
+            <p class="gratis-cifra"><strong id="gratis-quedan"></strong> <span id="gratis-de"></span></p>
+            <progress id="gratis-barra" class="descarga-barra"></progress>
+            <p id="gratis-renueva" class="preparar-nota"></p>
+          </div>
+          <dl class="gasto">
+            <div><dt>Gastado hoy</dt><dd id="gasto-hoy"></dd></div>
+            <div><dt>Gastado este mes</dt><dd id="gasto-mes"></dd></div>
+            <div id="fila-credito" hidden><dt>Crédito disponible</dt><dd id="credito"></dd></div>
+          </dl>
+          <p class="preparar-nota">Los modelos gratis no gastan crédito: solo cuentan para el límite de mensajes del día.</p>
+          <p id="cuenta-estado" class="preparar-nota" role="status"></p>
+          <p class="cuenta-acciones">
+            <a class="enlace" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">Recargar crédito en OpenRouter</a>
+            <button id="desconectar" class="enlace" type="button">Desconectar mi cuenta</button>
+          </p>
+        </section>
+        <p id="cuenta-servidor" class="preparar-nota" hidden>Usas la cuenta de IA de este sitio: no gastas nada.</p>
+        <button id="cerrar-panel-ia" class="secundario cerrar-panel" type="button">Listo</button>
+      </dialog>
+
       <dialog id="preparar" class="preparar" aria-labelledby="preparar-titulo" aria-describedby="preparar-texto">
         <h2 id="preparar-titulo"></h2>
         <p id="preparar-texto" class="preparar-texto"></p>

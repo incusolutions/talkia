@@ -61,6 +61,11 @@ personaje.
 Con OpenRouter, talkia usa solo modelos gratis y prueba el siguiente si uno está
 saturado. Puedes cambiarlos con `MODELO=` (ver `.env.example`).
 
+Al tocar la pastilla de la IA (arriba a la derecha) se abre un panel para elegir cuál de
+esos modelos da vida al personaje. Con tu propia cuenta de OpenRouter, el panel muestra
+además cuántos mensajes gratis te quedan hoy, a qué hora se renuevan, lo gastado y tu
+crédito. La página lo consulta directo a OpenRouter con tu key; no pasa por el servidor.
+
 ## Crear una situación
 
 - **En la página:** botón **Crear una situación**. Describe qué quieres practicar, elige

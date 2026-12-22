@@ -70,6 +70,17 @@ export function configurarIA(env = process.env) {
   };
 }
 
+/**
+ * Los modelos de una llamada, en orden: el que eligió la persona primero y los demás de
+ * respaldo. Sin elección (o una que no está en la lista del servidor), la lista tal cual.
+ * La persona solo puede elegir entre los modelos del servidor: así nunca elige uno de pago
+ * que pagaría la key del .env.
+ */
+export function ordenarModelos(modelos, elegido) {
+  if (!elegido || !modelos.includes(elegido)) return modelos;
+  return [elegido, ...modelos.filter((m) => m !== elegido)];
+}
+
 /** Parámetros de cada llamada. Iguales en los dos servidores para que sean comparables. */
 export function parametros({ modelos, extra }) {
   const comun = { model: modelos[0], ...extra(modelos) };

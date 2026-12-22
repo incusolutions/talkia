@@ -51,7 +51,11 @@ main {
 .barra { grid-area: barra; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.5rem; }
 .marca { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
 .marca::first-letter { color: var(--acento); }
-.ia-info { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.35rem 0.9rem; font-size: 0.8125rem; color: var(--suave); background: var(--superficie); border: 1px solid var(--borde); border-radius: 999px; }
+.ia-info { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.35rem 0.5rem 0.35rem 0.9rem; font-size: 0.8125rem; color: var(--suave); background: var(--superficie); border: 1px solid var(--borde); border-radius: 999px; }
+.ia-info:hover { border-color: var(--suave); color: var(--texto); }
+.ia-gratis { flex: none; padding: 0.1rem 0.55rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--texto); background: var(--superficie-alta); border-radius: 999px; }
+.ia-gratis[data-nivel='poco'] { color: var(--acento-oscuro); background: var(--tiza); }
+.ia-gratis[data-nivel='agotado'] { color: #fff; background: var(--rojo); }
 .ia-info #ia-texto { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ia-punto { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--acento); box-shadow: 0 0 0 3px rgb(184 156 255 / 0.2); }
 .escenario { grid-area: escenario; display: grid; align-content: start; gap: 1rem; min-width: 0; }
@@ -167,6 +171,19 @@ main {
 .preparar-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .preparar-acciones .llamar { margin-top: 0; }
 .preparar-acciones .secundario { min-height: 3.4rem; border-radius: 999px; padding: 0 1.4rem; }
+/* Panel de la IA: modelo y cuenta de OpenRouter (usa la misma caja que .preparar) */
+.panel-ia h3 { font-size: 1rem; color: var(--texto); }
+.cuenta-ia { display: grid; gap: 0.75rem; padding-top: 0.85rem; border-top: 1px solid var(--borde); }
+.gratis { display: grid; gap: 0.4rem; padding: 0.8rem 0.9rem; background: var(--superficie-alta); border-radius: 0.8rem; }
+.gratis-cifra { color: var(--suave); }
+.gratis-cifra strong { font-size: 1.75rem; line-height: 1; color: var(--texto); font-variant-numeric: tabular-nums; }
+.gasto { display: grid; gap: 0.35rem; }
+.gasto div { display: flex; justify-content: space-between; gap: 1rem; }
+.gasto dt { color: var(--suave); }
+.gasto dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cuenta-acciones { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; font-size: 0.9rem; }
+.cuenta-acciones button { padding: 0; }
+.cerrar-panel { justify-self: end; }
 .cancelar-preparar { justify-self: start; font-size: 0.9rem; color: var(--suave); }
 
 .avatar {

@@ -1,7 +1,9 @@
 // Contrato HTTP, idéntico en los dos servidores. Cada uno aporta solo su motor:
-//   ia                              → { proveedor, nombre, modelo, conectar }
-//   crearSesion({ claseId } | { ficha }, { apiKey }) → { sesionId, saludo }
-//   crearFicha({ descripcion, idioma, nivel }, { apiKey }) → { ficha, modelo } (no se guarda)
+//   ia                              → { proveedor, nombre, modelo, modelos, conectar }
+//   crearSesion({ claseId } | { ficha }, { apiKey, modelo }) → { sesionId, saludo }
+//   crearFicha({ descripcion, idioma, nivel, modelo }, { apiKey }) → { ficha, modelo } (no se guarda)
+//
+// modelo: el que eligió la persona en la página, uno de ia.modelos (si no, error 400).
 //   turno(sesionId, texto, { apiKey }) → { respuesta, terminado, resumen? }
 //   estado(sesionId)                → { objetivoActual, errores, nivelAyuda, turnos, modelo }
 //
@@ -14,11 +16,14 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { ErrorClase } from './errores.js';
-import { esquemaFicha, esquemaPedidoFicha } from './esquemas.js';
+import { esquemaFicha, esquemaModeloElegido, esquemaPedidoFicha } from './esquemas.js';
 import { configurarIA } from './modelo.js';
 
 // Una clase de /clases, o una situación creada por la persona (vive en su navegador).
-const esquemaCrear = z.union([z.object({ claseId: z.string() }), z.object({ ficha: esquemaFicha })]);
+const esquemaCrear = z.union([
+  z.object({ claseId: z.string(), modelo: esquemaModeloElegido }),
+  z.object({ ficha: esquemaFicha, modelo: esquemaModeloElegido }),
+]);
 const esquemaTurno = z.object({ texto: z.string().trim().min(1).max(500) });
 const esquemaKey = z.string().regex(/^[\w.-]{20,300}$/);
 
@@ -74,7 +79,8 @@ export function crearApp(motor, opciones = {}) {
       const motivo = req.body?.ficha ? `La situación tiene errores:\n${z.prettifyError(resultado.error)}` : 'Falta claseId';
       throw new ErrorClase(400, motivo);
     }
-    res.status(201).json(await motor.crearSesion(resultado.data, { apiKey: leerKey(req) }));
+    const { modelo, ...origen } = resultado.data;
+    res.status(201).json(await motor.crearSesion(origen, { apiKey: leerKey(req), modelo }));
   });
 
   // Crea una situación con la IA. La página la muestra para editarla y la guarda ella.
