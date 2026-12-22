@@ -21,10 +21,10 @@ a la IP del VPS. Puede tardar unos minutos. Para comprobarlo desde tu computador
 ping talkia.tu-dominio.com     # debe responder la IP del VPS
 ```
 
-## 1. Node 22
+## 1. Node 20 o más
 
 ```bash
-node --version                 # si dice v22 o más, salta este paso
+node --version                 # si dice v20 o más, salta este paso
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs git
 ```

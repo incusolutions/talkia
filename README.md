@@ -22,7 +22,7 @@ Londres (inglés).
 
 ## Requisitos
 
-- Node 22 o más nuevo.
+- Node 20 o más nuevo.
 - Una cuenta de [OpenRouter](https://openrouter.ai), gratis. Los modelos «:free» no
   necesitan crédito: 50 mensajes al día (1000 si alguna vez cargaste 10 dólares).
   También sirve DeepSeek, o [Ollama](https://ollama.com) en tu computadora sin internet.

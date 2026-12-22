@@ -199,9 +199,16 @@ test('al llegar al máximo de turnos termina, aunque falle el resumen', async (t
   assert.match(r.resumen, /falta artículo/);
 });
 
+/** Una promesa con su resolve a mano (como Promise.withResolvers, que Node 20 no tiene). */
+function promesaAbierta() {
+  let resolve;
+  const promise = new Promise((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 test('rechaza un segundo turno mientras procesa el primero', async (t) => {
-  const llego = Promise.withResolvers();
-  const soltar = Promise.withResolvers();
+  const llego = promesaAbierta();
+  const soltar = promesaAbierta();
   const c = await preparar(t, [
     async () => {
       llego.resolve();
